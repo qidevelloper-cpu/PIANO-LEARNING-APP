@@ -14,33 +14,97 @@ const dateCourte = s => D.dateDe(s).toLocaleDateString('fr-FR', { day: 'numeric'
 function quand(s) { const n = D.ecart(D.jour(), s); return n < 0 ? `à revoir depuis ${-n} jour${n < -1 ? 's' : ''}` : n === 0 ? "à revoir aujourd'hui" : n === 1 ? 'à revoir demain' : n < 14 ? `à revoir dans ${n} jours` : 'à revoir le ' + dateCourte(s); }
 
 /* Séance du jour */
-const minutes = b => Math.round(b.part * D.reglages().duree / 60);
+/* Texte enrichi : **gras**, listes « - », encadré « > À retenir ». Tout est échappé avant. */
+function riche(s) {
+  const gras = t => h(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+  return String(s || '').split(/\n{2,}/).map(bloc => {
+    const l = bloc.split('\n');
+    if (l.every(x => x.startsWith('- '))) return `<ul class="riche">${l.map(x => `<li>${gras(x.slice(2))}</li>`).join('')}</ul>`;
+    if (l.every(x => x.startsWith('> '))) return `<p class="retenir">${gras(l.map(x => x.slice(2)).join(' '))}</p>`;
+    return l.map(x => x.startsWith('- ') ? `<ul class="riche"><li>${gras(x.slice(2))}</li></ul>` : x.startsWith('> ') ? `<p class="retenir">${gras(x.slice(2))}</p>` : `<p>${gras(x)}</p>`).join('');
+  }).join('');
+}
+
+/* Séance : blocs conseillés ou blocs choisis par l'élève */
+function blocsSeance() {
+  const r = D.reglages();
+  return r.blocs.length ? r.blocs.map(b => ({ ...(Programme.blocs.find(x => x.id === b.id) || {}), ...b })) : Programme.blocs.map(b => ({ ...b, min: Math.round(b.part * r.duree / 60) }));
+}
+const minutes = b => b.min;
+const garderBlocs = l => D.ecrire('reglages', { ...D.reglages(), blocs: l.map(({ id, t, min, note }) => ({ id, t, min, note: note || '' })) });
+function vueMaSeance() {
+  const l = blocsSeance(), perso = D.reglages().blocs.length, total = l.reduce((s, b) => s + b.min, 0);
+  return `<h2>Ma séance</h2><div class="carte">${l.map((b, i) => `<div class="ligneb"><label class="champ" style="margin:0">Bloc ${i + 1}<input data-sb="t" data-i="${i}" id="sb-t-${i}" maxlength="40" value="${h(b.t)}"></label><label class="champ" style="margin:0">Min<input data-sb="min" data-i="${i}" id="sb-m-${i}" type="number" inputmode="numeric" min="1" max="240" value="${b.min}"></label><div class="l" style="gap:4px;align-self:end">${i ? `<button class="b c r" style="background:var(--clair)" data-a="sbmonter" data-v="${i}" aria-label="Monter ${h(b.t)}">↑</button>` : ''}<button class="b c r" style="background:var(--clair)" data-a="sboter" data-v="${i}" aria-label="Retirer ${h(b.t)}">×</button></div></div>`).join('')}
+  <p style="margin-top:12px"><b>Total : ${total} min.</b></p><div class="l" style="margin-top:10px">${l.length < 9 ? '<button class="b" data-a="sbajout">Ajouter un bloc</button>' : ''}${perso ? '<button class="b c" style="background:var(--clair)" data-a="sbdefaut">Séance conseillée</button>' : ''}</div><p class="aide doux">Change un nom ou une durée : la séance du jour suit.</p></div>`;
+}
+
+/* Journal : activités notées à la main */
+const dateLongue = s => D.dateDe(s).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
+function carteActivite(a) {
+  const c = a.chant && D.lire(a.chant);
+  return `<button class="act" data-a="activite" data-v="${a.id}"><span><b>${h(a.type)}</b>${a.min ? `<span class="duree">${a.min} min</span>` : ''}</span><span class="petit">${h(dateLongue(a.date))}${c && !c.supprime ? ' · ' + h(c.titre) : ''}</span>${a.note ? `<span class="petit doux">${h(a.note)}</span>` : ''}</button>`;
+}
+function formActivite(id) {
+  const a = id ? D.lire(id) : { date: D.jour(), type: 'Répétition', min: 30, note: '', chant: '' };
+  ouvrirBoite(`<form id="factivite" data-v="${id || ''}"><h2 style="margin-top:0">${id ? 'Modifier l’activité' : 'Noter une activité'}</h2>
+  <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="champ">Date<input type="date" id="a-date" required value="${a.date}"></label><label class="champ">Minutes<input type="number" id="a-min" inputmode="numeric" min="0" max="600" value="${a.min}"></label></div>
+  <label class="champ">Ce que j'ai fait<select id="a-type">${options(D.ACTIVITES.map(x => [x, x]), a.type)}</select></label>
+  <label class="champ">Chant ou morceau<select id="a-chant">${options([['', 'Aucun'], ...D.chants().map(c => [c.id, c.titre])], a.chant)}</select></label>
+  <label class="champ">Note<textarea id="a-note" rows="3" maxlength="500" placeholder="Joué au culte de 9 h, bien tenu le tempo">${h(a.note)}</textarea></label>
+  <div class="l" style="margin-top:14px"><button class="b" type="submit">Enregistrer</button>${id ? '<button class="b c" type="button" style="border:2px solid var(--noir)" data-a="actoter">Supprimer</button>' : ''}<button class="b c" type="button" data-a="fermer">Annuler</button></div></form>`);
+}
+
+/* Cours tirés des livres (dépôt privé) */
+const CO = { lecon: null };
+const LIEN_PRIVE = 'https://github.com/qidevelloper-cpu/PIANO-LEARNING/blob/main/prive/Mes-donnees-privees.txt';
+const toutesLecons = () => D.cours().flatMap(l => l.lecons.map(x => ({ ...x, livre: l })));
+function vueCours() {
+  const livres = D.cours(), ac = D.acquis();
+  if (!livres.length) return `<div class="carte" style="margin-top:14px"><h3>Tes cours sont dans ton dépôt privé</h3><p style="margin:8px 0 12px">Ils viennent de tes livres. Ils ne sont pas dans la version publique de l'appli.</p><ol class="regle"><li>Télécharge <b>Mes-donnees-privees.txt</b> depuis ton dépôt privé.</li><li>Touche <b>Restaurer</b>, puis choisis le fichier.</li></ol><div class="l" style="margin-top:12px"><a class="b v" href="${LIEN_PRIVE}" target="_blank" rel="noopener noreferrer">Ouvrir le fichier</a><button class="b" data-a="importer">Restaurer</button></div></div>`;
+  const L = toutesLecons(), x = L.find(y => y.id === CO.lecon);
+  if (x) {
+    const i = L.indexOf(x), fams = x.livre.id === 'cycle' && x.ch ? Cahier.F.filter(f => f.ch === x.ch) : [], lu = ac['lu-' + x.id];
+    return `<button class="b c" style="margin-top:14px" data-a="coursliste">Tous les cours</button><article class="carte cours" style="margin-top:12px"><p class="petit doux">${h(x.livre.t)}${x.p ? `, page ${x.p}` : ''}</p><h2 style="margin:4px 0 12px;font-size:26px">${h(x.t)}</h2>${riche(x.x)}
+    <label class="choix" style="margin-top:14px"><input type="checkbox" data-c="acquis" data-v="lu-${x.id}" id="lu-${x.id}"${lu ? ' checked' : ''}>J'ai lu et compris</label>
+    ${fams.length ? `<h3 style="margin-top:14px">S'exercer</h3><div class="l" style="margin-top:8px">${fams.map(f => `<button class="b v" data-a="coursexo" data-v="${f.id}">${h(f.t)}</button>`).join('')}</div>` : ''}</article>
+    <div class="l e" style="margin-top:12px">${i ? `<button class="b c" data-a="lecon" data-v="${L[i - 1].id}">Précédent</button>` : '<span></span>'}${i < L.length - 1 ? `<button class="b" data-a="lecon" data-v="${L[i + 1].id}">Suivant : ${h(L[i + 1].t)}</button>` : ''}</div>`;
+  }
+  const n = L.filter(y => ac['lu-' + y.id]).length, suite = L.find(y => !ac['lu-' + y.id]);
+  return `<div class="carte" style="margin-top:14px"><div class="nombre">${n} <span style="font-size:20px;font-weight:650">sur ${L.length} cours lus</span></div><div class="barre"><i style="width:${100 * n / L.length}%"></i></div>${suite ? `<button class="b" style="width:100%;min-height:56px;margin-top:14px;font-size:17px" data-a="lecon" data-v="${suite.id}">Cours suivant : ${h(suite.t)}</button>` : '<p style="margin-top:10px"><b>Tous les cours sont lus.</b></p>'}</div>
+  ${livres.map(l => `<h2>${h(l.t)}</h2><p class="petit doux" style="margin:-6px 0 6px">${h(l.a)}</p>${l.lecons.map(y => `<button class="chant lec" data-a="lecon" data-v="${y.id}"><span class="${ac['lu-' + y.id] ? 'lu' : 'pas'}" aria-hidden="true">${ac['lu-' + y.id] ? '✓' : ''}</span><span><b>${h(y.t)}</b>${y.p ? `<span class="petit doux">Page ${y.p}</span>` : ''}</span></button>`).join('')}`).join('')}
+  <p class="petit" style="margin-top:16px">Cours réécrits pour toi d'après tes livres. Le livre reste la référence : chaque cours donne sa page.</p>`;
+}
 function contenuBloc(b) {
   const r = D.reglages(), s = Programme.semestres[r.semestre], sem = r.semestre === 0 ? Programme.semaines[r.semaine] : null;
-  if (b.id === 'theorie') return `5 min de cahier, 5 min d'accords. Thème : ${(sem ? sem[0] : s.buts.filter(x => x[0] === 'Théorie').map(x => x[1]).join('. ')).replace(/^./, c => c.toLowerCase())}`;
-  if (b.id === 'chants') { const c = D.aRevoir()[0]; if (c) return 'Commence par : ' + c.titre;
-    const o = D.chants().filter(x => x.type !== 'Classique').map(x => [x, Methode.prochain(x.parties, D.jour())]).find(x => x[1] >= 0); return o ? `${o[0].titre}, passage ${o[1] + 1} : ${Methode.MARCHES[o[0].parties[o[1]].e].toLowerCase()}` : sem ? sem[1] : s.t; }
-  if (b.id === 'style') { const g = Methode.gesteDuJour(D.gestes(), r.semestre); return (g ? `3 min de geste : ${g.t.toLowerCase()}. Puis : ` : '') + s.style.replace(/^./, c => g ? c.toLowerCase() : c); }
-  return b.id === 'classique' ? s.classique : 'Majeur, mineur ou septième\u00a0?';
+  // Rend du HTML : le nom à travailler en gras, la consigne dessous.
+  const ligne = (fort, doux) => `<b class="quoi">${h(fort)}</b>${doux ? `<span class="consigne">${h(doux)}</span>` : ''}`;
+  if (b.id === 'theorie') { const L = toutesLecons(), x = L.find(y => !D.acquis()['lu-' + y.id]); return ligne(sem ? sem[0] : s.buts.filter(y => y[0] === 'Théorie').map(y => y[1]).join('. '), x ? `Cours : ${x.t}. Puis cahier et accords.` : '5 min de cahier, 5 min d’accords'); }
+  if (b.id === 'chants') { const c = D.aRevoir()[0]; if (c) return ligne(c.titre, 'À revoir aujourd’hui');
+    const o = D.chants().filter(x => x.type !== 'Classique' && x.type !== 'Exercice').map(x => [x, Methode.prochain(x.parties, D.jour())]).find(x => x[1] >= 0); return o ? ligne(o[0].titre, `Passage ${o[1] + 1} : ${Methode.MARCHES[o[0].parties[o[1]].e].toLowerCase()}`) : ligne(sem ? sem[1] : s.t); }
+  if (b.id === 'style') { const g = Methode.gesteDuJour(D.gestes(), r.semestre); return g ? ligne(s.style, `D’abord 3 min de geste : ${g.t.toLowerCase()}`) : ligne(s.style); }
+  if (b.id === 'classique') return ligne(s.classique);
+  if (b.id === 'oreille') return ligne('Majeur, mineur ou septième ?', 'Écoute, puis réponds');
+  return b.note ? ligne(b.note) : '';
 }
 function vueJour() {
   const j = D.jour(), a = D.auJournal(j), d = new Date(), lundi = D.plus(j, -((d.getDay() + 6) % 7)), revoir = D.aRevoir(j), col = ['--citron', '--clair', '--violet', '--orange', '--rose'];
-  const total = D.totalMinutes(), duree = D.reglages().duree;
-  return `<h1>${duree === 60 ? 'Ton heure' : duree === 30 ? 'Tes 30 minutes' : 'Tes 2 heures'}<br>de piano <span class="main" style="color:var(--violet)">du jour</span></h1>${carteCulte()}
-  <div style="margin-top:18px">${Programme.blocs.map((b, i) => { const ok = a.fait.includes(b.id), c = E.chrono?.id === b.id;
-    return `<div class="bloc${ok ? ' ok' : ''}" style="background:var(${col[i]})"><input type="checkbox" data-c="bloc" data-v="${b.id}" id="bloc-${b.id}"${ok ? ' checked' : ''} aria-label="${b.t} terminé">
-    <div><button data-a="aller" data-v="${b.id}" style="background:none;padding:0;text-align:start;min-height:46px"><h3>${b.t}</h3><span class="petit">${h(contenuBloc(b))}</span></button></div>
-    <button class="b" data-a="chrono" data-v="${b.id}" id="chrono-${b.id}" aria-label="${c ? 'Arrêter le minuteur' : 'Lancer ' + minutes(b) + ' minutes de ' + b.t}">${c ? resteChrono() : minutes(b) + ' min'}</button></div>`; }).join('')}</div>
-  <p class="main" style="font-size:23px;margin-top:16px;line-height:1.15">${a.fait.length === 5 ? 'Séance finie. Bravo.' : 'Pas le temps ? <span style="color:var(--citron)">Un seul chant suffit.</span>'}</p>
+  const total = D.totalMinutes(), B = blocsSeance(), duree = B.reduce((s, b) => s + b.min, 0);
+  return `<h1>${duree === 60 ? 'Ton heure' : duree === 120 ? 'Tes 2 heures' : `Tes ${duree} minutes`}<br>de piano <span class="main" style="color:var(--violet)">du jour</span></h1>${carteCulte()}
+  <div style="margin-top:18px">${B.map((b, i) => { const ok = a.fait.includes(b.id), c = E.chrono?.id === b.id;
+    return `<div class="bloc${ok ? ' ok' : ''}" style="background:var(${col[i % 5]})"><input type="checkbox" data-c="bloc" data-v="${b.id}" id="bloc-${b.id}"${ok ? ' checked' : ''} aria-label="${h(b.t)} terminé">
+    <div><button data-a="aller" data-v="${b.id}" style="background:none;padding:0;text-align:start;min-height:46px"><h3>${h(b.t)}</h3><span class="desc">${contenuBloc(b)}</span></button></div>
+    <button class="b" data-a="chrono" data-v="${b.id}" id="chrono-${b.id}" aria-label="${c ? 'Arrêter le minuteur' : 'Lancer ' + minutes(b) + ' minutes de ' + h(b.t)}">${c ? resteChrono() : minutes(b) + ' min'}</button></div>`; }).join('')}</div>
+  <p class="main" style="font-size:23px;margin-top:16px;line-height:1.15">${B.every(b => a.fait.includes(b.id)) ? 'Séance finie. Bravo.' : 'Pas le temps ? <span style="color:var(--citron)">Un seul chant suffit.</span>'}</p>
   <button class="lienc" style="color:#fff;margin-top:14px" data-a="versregle"><b>Règle de la semaine :</b> ${regleSemaine()[0].toLowerCase()}. ${regleSemaine()[1]}</button>
   <h2>À revoir aujourd'hui</h2>${revoir.length ? revoir.slice(0, 5).map(carteChant).join('') : `<p>${D.chants().length ? 'Rien à revoir. Avance sur un nouveau chant.' : 'Ajoute tes premiers chants. L’appli te dira quand les revoir.'}</p><button class="b v" style="margin-top:12px" data-a="${D.chants().length ? 'vue' : 'nouveau'}" data-v="chants">${D.chants().length ? 'Voir ma liste' : 'Ajouter un chant'}</button>`}
-  <h2>Cette semaine</h2><div class="jours">${JOURS.map((n, i) => { const x = D.plus(lundi, i), m = D.auJournal(x).min; return `<span class="${m ? 'fait' : ''}${x === j ? ' auj' : ''}" aria-label="${dateCourte(x)} : ${m} minutes">${n}<br>${m || '·'}</span>`; }).join('')}</div>
-  <p class="petit" style="margin-top:10px">Total joué : <b>${Math.floor(total / 60)} h ${String(total % 60).padStart(2, '0')}</b></p>${SIGNATURE}`;
+  <h2>Cette semaine</h2><div class="jours">${JOURS.map((n, i) => { const x = D.plus(lundi, i), m = D.minutesDu(x); return `<span class="${m ? 'fait' : ''}${x === j ? ' auj' : ''}" aria-label="${dateCourte(x)} : ${m} minutes"><small>${n}</small><b>${m || '–'}</b></span>`; }).join('')}</div>
+  <p style="margin-top:10px">Total joué : <b>${Math.floor(total / 60)} h ${String(total % 60).padStart(2, '0')}</b></p>
+  <h2>Mon journal</h2><p class="doux-clair" style="margin:-4px 0 10px">Note ce que tu fais hors de l'appli : culte, répétition, cours…</p><button class="b v" data-a="activite">Noter une activité</button>${D.activites().slice(0, 6).map(carteActivite).join('')}${D.activites().length > 6 ? `<p class="petit" style="margin-top:8px">${D.activites().length - 6} autres dans ta sauvegarde.</p>` : ''}${SIGNATURE}`;
 }
 const resteChrono = () => { const s = Math.max(0, Math.round((E.chrono.fin - Date.now()) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 setInterval(() => {
   if (!E.chrono) return;
-  if (Date.now() >= E.chrono.fin) { const { id } = E.chrono, b = Programme.blocs.find(x => x.id === id); E.chrono = null; D.noter(id, minutes(b), true); [72, 76, 79].forEach((n, i) => Metro.note(n, Metro.maintenant + .05 + i * .22, 1.4, .3)); dire(b.t + ' : terminé'); if (E.vue === 'jour') dessiner(); return; }
+  if (Date.now() >= E.chrono.fin) { const { id } = E.chrono, b = blocsSeance().find(x => x.id === id); if (!b) { E.chrono = null; return; } E.chrono = null; D.noter(id, minutes(b), true); [72, 76, 79].forEach((n, i) => Metro.note(n, Metro.maintenant + .05 + i * .22, 1.4, .3)); dire(b.t + ' : terminé'); if (E.vue === 'jour') dessiner(); return; }
   const x = $('#chrono-' + E.chrono.id); if (x) x.textContent = resteChrono();
 }, 500);
 
@@ -50,25 +114,25 @@ function carteChant(c) {
   <button class="ouvrir" data-a="ouvrir" data-v="${c.id}"><b>${h(c.titre)}</b><span class="petit doux">${c.type}${c.ton ? ', ' + h(c.ton) + (c.mineur ? ' mineur' : '') : ''}, ${c.revoir ? quand(c.revoir) : c.statut.toLowerCase()}</span></button>
   ${c.lien ? `<a class="b r" href="${h(c.lien)}" target="_blank" rel="noopener noreferrer" aria-label="Voir la vidéo de ${h(c.titre)}"><svg class="i" aria-hidden="true" viewBox="0 0 22 22" style="fill:currentColor"><path d="M7 4l11 7-11 7z"/></svg></a>` : ''}</div>`;
 }
-const FILTRES = [['tous', 'Tous'], ['revoir', 'À revoir'], ['À apprendre', 'À apprendre'], ['En cours', 'En cours'], ['Su', 'Sus']];
+const FILTRES = [['tous', 'Tous'], ['exo', 'Mes exercices'], ['revoir', 'À revoir'], ['À apprendre', 'À apprendre'], ['En cours', 'En cours'], ['Su', 'Sus']];
 function listeChants() {
   const plat = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase(), j = D.jour();
-  const l = D.chants().filter(c => (E.filtre === 'tous' || (E.filtre === 'revoir' ? c.revoir && c.revoir <= j : c.statut === E.filtre)) && plat(c.titre + ' ' + c.type).includes(plat(E.cherche)));
+  const l = D.chants().filter(c => (E.filtre === 'tous' || (E.filtre === 'exo' ? c.type === 'Exercice' : E.filtre === 'revoir' ? c.revoir && c.revoir <= j : c.statut === E.filtre)) && plat(c.titre + ' ' + c.type).includes(plat(E.cherche)));
   return l.length ? l.map(carteChant).join('') : `<p style="margin-top:18px">${D.chants().length ? 'Rien dans cette liste.' : 'Ta liste est vide. Ajoute un chant, ou colle une liste entière d’un coup.'}</p>`;
 }
 function vueChants() {
   const t = D.chants(), n = t.filter(c => c.statut === 'Su').length;
   return `<h1>À apprendre</h1>${ongletsTravail()}<p style="margin:14px 0 16px">${t.length ? `<b>${n}</b> su${n > 1 ? 's' : ''} sur <b>${t.length}</b>. Coche quand tu sais jouer.` : 'Chants, morceaux et vidéos que tu choisis toi-même.'}</p>
-  <div class="l"><button class="b" data-a="nouveau">Ajouter</button><button class="b c" data-a="coller">Coller une liste</button></div>
+  <div class="l"><button class="b" data-a="nouveau">Ajouter un chant</button><button class="b" data-a="nouvelexo">Ajouter un exercice</button><button class="b c" data-a="coller">Coller une liste</button></div>
   <input id="cherche" type="search" placeholder="Chercher un titre" aria-label="Chercher un titre" value="${h(E.cherche)}" style="margin:14px 0 8px">
   <div class="filtres" role="group" aria-label="Filtrer">${FILTRES.map(([v, x]) => `<button data-a="filtre" data-v="${v}" aria-pressed="${E.filtre === v}">${x}</button>`).join('')}</div><div id="liste">${listeChants()}</div>`;
 }
 const FREQ = [[0, 'Automatique, conseillé'], [1, 'Tous les jours'], [3, 'Tous les 3 jours'], [7, 'Chaque semaine'], [14, 'Toutes les 2 semaines'], [30, 'Chaque mois'], [90, 'Tous les 3 mois']];
 const TONS_LISTE = [['', 'Je ne sais pas'], ...M.TONS.map(t => t.nom).concat('Sol♭').sort((a, b) => M.hauteur(a).pc - M.hauteur(b).pc).map(x => [x, x])];
-function formChant(id) {
-  let c = id ? D.lire(id) : null, b = null;
+function formChant(id, base) {
+  let c = id ? D.lire(id) : base || null, b = null;
   if (!c) { try { b = JSON.parse(localStorage.getItem('touche-brouillon')); } catch { /* pas de brouillon */ } c = b || { titre: '', type: 'Culte', ton: '', lien: '', notes: '', frequence: 0 }; }
-  ouvrirBoite(`<form id="fchant" data-v="${id || ''}"><h2 style="margin-top:0">${id ? 'Modifier' : 'Ajouter à ma liste'}</h2>
+  ouvrirBoite(`<form id="fchant" data-v="${id || ''}"><h2 style="margin-top:0">${id ? 'Modifier' : c.type === 'Exercice' ? 'Ajouter un exercice' : 'Ajouter à ma liste'}</h2>
   <label class="champ">Titre<input id="f-titre" required maxlength="120" value="${h(c.titre)}"></label>
   <label class="champ">Lien de la vidéo<input id="f-lien" type="url" inputmode="url" placeholder="https://" maxlength="500" value="${h(c.lien)}"></label>
   <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="champ">Genre<select id="f-type">${options(D.TYPES.map(x => [x, x]), c.type)}</select></label><label class="champ">Ton<select id="f-ton">${options(TONS_LISTE, c.ton)}</select></label></div>
@@ -251,7 +315,8 @@ function zoneJeu() {
   return '';
 }
 function vueCercle() {
-  const joue = Metro.etat.joue && C.actif, tete = `<h1>Cercle des quintes</h1><div style="margin-top:16px">${seg('onglet', [['cahier', 'Cahier'], ['dico', 'Accords'], ['accords', 'Progressions'], ['gammes', 'Gammes'], ['ton', 'Trouver le ton'], ['oreille', 'Oreille']], C.onglet, 'Travail').replace('class="seg"', 'class="onglets"')}</div>`;
+  const joue = Metro.etat.joue && C.actif, tete = `<h1>Cercle des quintes</h1><div style="margin-top:16px">${seg('onglet', [['cours', 'Cours'], ['cahier', 'Cahier'], ['dico', 'Accords'], ['accords', 'Suites'], ['gammes', 'Gammes'], ['ton', 'Ton'], ['oreille', 'Oreille']], C.onglet, 'Travail').replace('class="seg"', 'class="onglets"')}</div>`;
+  if (C.onglet === 'cours') return tete + vueCours();
   if (C.onglet === 'cahier') return K.mode === 'exo' ? vueExo() : tete + vueCahier();
   if (C.onglet === 'dico') return X.file ? vueDefi() : tete + vueDico();
   if (C.onglet === 'ton') return tete + vueTon();
@@ -300,7 +365,7 @@ function poser() { const [cle, varie, repris] = K.file[K.i]; K.x = Cahier.poser(
 const etatExo = e => { const x = D.exos()[e.cle]; return !x ? '' : x.n >= 2 ? 'su' : 'moyen'; };
 function vueCahier() {
   const ex = D.exos(), n = Cahier.TOUS.filter(e => ex[e.cle]).length, su = Cahier.TOUS.filter(e => etatExo(e) === 'su').length, dus = Object.entries(ex).filter(([k, v]) => Cahier.PAR[k] && v.r <= D.jour()).length;
-  if (K.mode === 'famille') { const f = Cahier.F.find(x => x.id === K.fam), l = Cahier.TOUS.filter(e => e.f === f); return `<button class="b c" style="margin-top:14px" data-a="kretour">Tous les chapitres</button><div class="carte" style="margin-top:12px"><h2 style="margin:0;font-size:25px">${f.t}</h2><p style="margin-top:10px">${f.lecon}</p><p style="margin-top:10px"><b>Au piano.</b> ${f.geste}</p><p class="petit doux" style="margin-top:10px">Tome ${f.tome}, chapitre ${f.ch}</p><div class="nums">${l.map(e => `<button class="${etatExo(e)}" data-a="exo" data-v="${e.cle}" aria-label="Exercice ${e.num}${etatExo(e) === 'su' ? ', su' : ''}">${e.num.replace('maj', '').replace('nat', '').replace('harm', '').replace('mel', '')}</button>`).join('')}</div><button class="b" style="margin-top:14px" data-a="variante">Un autre ton, au hasard</button></div>`; }
+  if (K.mode === 'famille') { const f = Cahier.F.find(x => x.id === K.fam), l = Cahier.TOUS.filter(e => e.f === f); return `<button class="b c" style="margin-top:14px" data-a="kretour">Tous les chapitres</button><div class="carte" style="margin-top:12px"><h2 style="margin:0;font-size:25px">${f.t}</h2><p style="margin-top:10px">${(([a, ...b]) => `<b>${a}</b>${b.length ? ' ' + b.join(' ') : ''}`)(f.lecon.split(/(?<=\.) /))}</p><p class="aupiano"><b>Au piano.</b> ${f.geste}</p>${toutesLecons().some(x => x.livre.id === 'cycle' && x.ch === f.ch) ? `<button class="b c" style="background:var(--clair);margin-top:10px" data-a="lecon" data-v="${toutesLecons().find(x => x.livre.id === 'cycle' && x.ch === f.ch).id}">Lire le cours du chapitre ${f.ch}</button>` : ''}<p class="petit doux" style="margin-top:10px">Tome ${f.tome}, chapitre ${f.ch}</p><div class="nums">${l.map(e => `<button class="${etatExo(e)}" data-a="exo" data-v="${e.cle}" aria-label="Exercice ${e.num}${etatExo(e) === 'su' ? ', su' : ''}">${e.num.replace('maj', '').replace('nat', '').replace('harm', '').replace('mel', '')}</button>`).join('')}</div><button class="b" style="margin-top:14px" data-a="variante">Un autre ton, au hasard</button></div>`; }
   return `<div class="carte" style="margin-top:14px"><div class="nombre">${n} <span style="font-size:20px;font-weight:650">sur 211 exercices</span></div><div class="barre"><i style="width:${n / 2.11}%"></i></div><p style="margin:10px 0 14px">${su} bien sus. ${dus ? `<b>${dus}</b> à revoir aujourd'hui.` : 'Rien en retard.'}</p><button class="b" style="width:100%;min-height:56px;font-size:18px" data-a="serie">Lancer la série du jour</button><button class="b c" style="width:100%;background:var(--clair);margin-top:8px" data-a="onglet" data-v="dico">Puis : les accords</button></div>
   ${[1, 2, 3].map(t => `<h2>Tome ${t} : ${['premiers pas', 'plus loin', 'mineur et plus'][t - 1]}</h2>${Cahier.F.filter(f => f.tome === t).map(f => { const l = Cahier.TOUS.filter(e => e.f === f), k = l.filter(e => ex[e.cle]).length; return `<button class="chant" style="width:100%;grid-template-columns:minmax(0,1fr) auto;text-align:start" data-a="famille" data-v="${f.id}"><span><b>${f.t}</b><span class="petit doux">Chapitre ${f.ch}, semestre ${f.s + 1}</span></span><span style="font-weight:800">${k}/${l.length}</span></button>`; }).join('')}`).join('')}
   <p class="petit" style="margin-top:16px">Numéros et données d'après les cahiers « Outils visuels pour les musiciens » de Philip Jackson. Garde tes livres : chaque correction donne la page.</p>`;
@@ -432,7 +497,7 @@ function vueParcours() {
   ${r.semestre === 0 ? `<div class="carte" style="margin-top:18px"><p class="petit doux">Semestre 1</p><div class="nombre">Semaine ${r.semaine + 1} <span style="font-size:20px;font-weight:650">sur 26</span></div><p style="margin:12px 0 4px"><b>Théorie</b> ${h(Programme.semaines[r.semaine][0])}</p><p><b>Pratique</b> ${h(Programme.semaines[r.semaine][1])}</p><div class="l" style="margin-top:14px"><button class="b" data-a="semaine" data-v="1">${r.semaine === 25 ? 'Examen réussi' : 'Semaine finie'}</button>${r.semaine ? '<button class="b c" style="border:2px solid" data-a="semaine" data-v="-1">Revenir</button>' : ''}</div><p class="aide doux">Prends plus de 7 jours si besoin. Le rythme, c'est toi.</p></div>` : `<div class="carte" style="margin-top:18px"><div class="nombre">Semestre ${r.semestre + 1}</div><p style="margin-top:8px">${h(Programme.semestres[r.semestre].t)}</p><div class="l" style="margin-top:14px">${r.semestre < 5 ? '<button class="b" data-a="semestre" data-v="1">Semestre réussi</button>' : ''}<button class="b c" style="border:2px solid" data-a="semestre" data-v="-1">Revenir</button></div></div>`}
   <h2>Les 6 semestres</h2>${Programme.semestres.map((s, i) => { const n = s.buts.filter((_, k) => ac[`s${i}-${k}`]).length; return `<details style="--c:${col[i]}"${i === r.semestre ? ' open' : ''}><summary>${i + 1}. ${h(s.t)} <span class="petit">(${n}/${s.buts.length})</span></summary><div>${s.buts.map((b, k) => `<label class="choix"><input type="checkbox" data-c="acquis" data-v="s${i}-${k}" id="s${i}-${k}"${ac[`s${i}-${k}`] ? ' checked' : ''}><span><b>${b[0]}</b> ${h(b[1])}</span></label>`).join('')}</div></details>`; }).join('')}
   <p style="margin-top:14px">Tous les accords de l'appli tiennent sur un clavier de 61 touches. Tu pourras donc jouer sur celui de ton église.</p>
-  <h2>Mon temps par jour</h2>${seg('duree', [[30, '30 min'], [60, '1 heure'], [120, '2 heures']], r.duree, 'Temps par jour')}
+  ${r.blocs.length ? '' : `<h2>Mon temps par jour</h2>${seg('duree', [[30, '30 min'], [60, '1 heure'], [120, '2 heures']], r.duree, 'Temps par jour')}`}${vueMaSeance()}
   <h2>Mes données</h2><p id="sauve">${SAUVE[D.etat]}</p><div class="l" style="margin-top:12px"><button class="b v" data-a="exporter">Copier ma sauvegarde</button><button class="b c" data-a="importer">Restaurer</button>${DANS_CLAUDE ? '' : '<button class="b c" data-a="fichier">Garder en fichier</button>'}</div>
   ${DANS_CLAUDE ? '' : `<h2>Sur cet appareil</h2>${E.invite ? '<button class="b v" data-a="installer">Installer Piano learning</button>' : `<p>${installee() ? 'L’appli est installée. Elle marche sans internet.' : 'Pour l’installer : menu du navigateur, puis « Installer » ou « Sur l’écran d’accueil ».'}</p>`}`}${SIGNATURE}`;
 }
@@ -448,11 +513,11 @@ function dessiner(haut) {
   if (haut) { scrollTo(0, 0); p.focus({ preventScroll: true }); } else if (cle && f !== document.activeElement) p.querySelector(cle)?.focus({ preventScroll: true });
 }
 // Adresse de l'écran : le bouton Retour du téléphone revient à l'écran d'avant.
-const adresse = () => '#' + E.vue + (E.vue !== 'chants' || W.sous === 'liste' ? '' : '/' + W.sous + (W.sous === 'atelier' || W.sous === 'guide' ? '/' + E.ouvert : ''));
+const adresse = () => '#' + E.vue + (E.vue === 'cercle' && C.onglet === 'cours' ? '/cours' + (CO.lecon ? '/' + CO.lecon : '') : E.vue !== 'chants' || W.sous === 'liste' ? '' : '/' + W.sous + (W.sous === 'atelier' || W.sous === 'guide' ? '/' + E.ouvert : ''));
 function lireAdresse() {
   const [v, s, id] = location.hash.slice(1).split('/'); if (!VUES.includes(v)) return false;
   if (W.sous === 'guide' && s !== 'guide') quitterGuide();
-  E.vue = v; if (v !== 'chants') return true;
+  E.vue = v; if (v === 'cercle' && s === 'cours') { C.onglet = 'cours'; CO.lecon = id || null; return true; } if (v === 'cercle' && C.onglet === 'cours' && !s) CO.lecon = null; if (v !== 'chants') return true;
   if (s === 'atelier' || s === 'guide') { const c = D.lire(id); if (c && !c.supprime && c.parties) { E.ouvert = id; W.sous = s === 'guide' && W.etapes ? 'guide' : 'atelier'; } else W.sous = 'liste'; }
   else W.sous = SOUS.some(x => x[0] === s) ? s : 'liste';
   if (W.sous === 'gestes') reprendreGeste(); return true;
@@ -470,14 +535,14 @@ const changerJeu = n => { Object.assign(C, n); if (Metro.etat.joue && C.actif) M
 
 const ACTIONS = {
   vue: v => { if (v === 'chants' && E.vue === v && W.sous !== 'guide') W.sous = 'liste'; aller(v); }, stop: () => Metro.arreter(), fermer: () => $('#boite').close(),
-  aller: v => { const b = Programme.blocs.find(x => x.id === v); if (v === 'theorie') { C.onglet = 'cahier'; K.mode = 'accueil'; } else if (v === 'oreille') C.onglet = 'oreille'; else if (v === 'style') C.onglet = 'gammes'; else if (W.sous !== 'guide') W.sous = 'liste'; aller(b.vue); },
-  chrono: v => { if (E.chrono?.id === v) E.chrono = null; else { Metro.audio(); E.chrono = { id: v, fin: Date.now() + minutes(Programme.blocs.find(x => x.id === v)) * 6e4 }; } dessiner(); },
+  aller: v => { const b = blocsSeance().find(x => x.id === v); if (!b?.vue) return ACTIONS.chrono(v); if (v === 'theorie') { C.onglet = toutesLecons().some(x => !D.acquis()['lu-' + x.id]) ? 'cours' : 'cahier'; K.mode = 'accueil'; CO.lecon = null; } else if (v === 'oreille') C.onglet = 'oreille'; else if (v === 'style') C.onglet = 'gammes'; else if (W.sous !== 'guide') W.sous = 'liste'; aller(b.vue); },
+  chrono: v => { if (E.chrono?.id === v) E.chrono = null; else { Metro.audio(); E.chrono = { id: v, fin: Date.now() + minutes(blocsSeance().find(x => x.id === v)) * 6e4 }; } dessiner(); },
   filtre: v => { E.filtre = v; dessiner(); }, nouveau: () => formChant(), coller: boiteColler, ouvrir: v => { E.demi = 0; E.instr = 'Ut'; boiteChant(v); }, modifier: () => formChant(E.ouvert),
   supprimer: () => { const id = E.ouvert, c = D.lire(id); D.supprimer(id); $('#boite').close(); dessiner(); dire('Supprimé : ' + c.titre, () => { D.ecrire(id, c); dessiner(); }); },
   statut: v => { const c = D.lire(E.ouvert); marquer(E.ouvert, v, c); boiteChant(E.ouvert); dessiner(); },
   avis: v => { const c = D.reviser(E.ouvert, v); $('#boite').close(); dessiner(); if (c) dire(c.titre + ' : ' + quand(c.revoir)); },
   demi: v => { E.demi = (E.demi + +v) % 12; boiteChant(E.ouvert); }, annuler: () => { E.annuler?.(); $('#bulle').hidden = true; },
-  onglet: v => changerJeu({ onglet: v }), doigts: v => { C.doigts = v; dessiner(); }, ton: v => changerJeu({ ton: +v }), pos: v => { C.pos = v === 'doux' ? v : +v; dessiner(); },
+  onglet: v => { CO.lecon = null; changerJeu({ onglet: v }); }, doigts: v => { C.doigts = v; dessiner(); }, ton: v => changerJeu({ ton: +v }), pos: v => { C.pos = v === 'doux' ? v : +v; dessiner(); },
   accord: v => { C.i = +v; const x = voix(C.ton)[C.i]; if (!Metro.etat.joue) { Metro.audio(); x.p.forEach(n => Metro.note(n.midi, 0, 1.8, .18)); } $('#jeu').innerHTML = zoneJeu(); },
   jouer: () => { if (Metro.etat.joue) { const a = C.actif; Metro.arreter(); if (a) return; } C.base = C.ton; C.i = 0; C.actif = true; Metro.demarrer(); },
   ecouter: () => { if (!C.ecoute || C.ecoute.rep) { const q = ['M', 'm', '7'][Math.floor(Math.random() * 3)]; C.ecoute = { acc: M.accord(M.TONS[Math.floor(Math.random() * 12)], 0, q), rep: null }; } Metro.audio(); M.position(C.ecoute.acc, 0).forEach(n => Metro.note(n.midi, 0, 2.4, .18)); dessiner(); },
@@ -500,6 +565,14 @@ const ACTIONS = {
   gavis: v => { const g = leGeste(); if (Metro.etat.joue) Metro.arreter(); if (v === 'facile') { D.noterGeste(Methode.cleGeste(g.id, W.main), W.bpm); const fait = W.bpm >= g.but, autre = W.main === 'D' ? 'G' : 'D', a = (D.gestes()[Methode.cleGeste(g.id, autre)]?.b || 0) >= g.but;
       if (fait && a) W.aide = 'Geste acquis aux deux mains. Passe au suivant.'; else if (fait) { W.main = autre; reprendreGeste(); W.aide = 'Acquis. Même geste, autre main.'; } else { W.bpm = Math.min(g.but, W.bpm + 10); W.aide = `Bien. Essaie à ${W.bpm}.`; } }
     else { W.bpm = Math.max(20, W.bpm - (v === 'tendu' ? 6 : 12)); W.aide = v === 'tendu' ? `Reviens à ${W.bpm}. Continue à jouer et laisse tomber l’épaule, le coude, le poignet.` : 'Plus petit : ' + g.petits; } dessiner(); },
+  activite: v => formActivite(v), actoter: () => { const id = $('#factivite').dataset.v, a = D.lire(id); D.supprimer(id); $('#boite').close(); dessiner(); dire('Activité supprimée', () => { D.ecrire(id, a); dessiner(); }); },
+  nouvelexo: () => formChant(null, { titre: '', type: 'Exercice', ton: '', lien: '', notes: '', frequence: 0 }),
+  lecon: v => { if (C.onglet !== 'cours') { C.onglet = 'cours'; if (E.vue !== 'cercle') { CO.lecon = v; return aller('cercle'); } } CO.lecon = v; dessiner(true); }, coursliste: () => { CO.lecon = null; dessiner(true); },
+  coursexo: v => { C.onglet = 'cahier'; K.fam = v; K.mode = 'famille'; dessiner(true); },
+  sbajout: () => { const l = blocsSeance(); garderBlocs([...l, { id: 'p-' + Date.now().toString(36), t: 'Mon bloc', min: 10 }]); dessiner(); $(`#sb-t-${l.length}`)?.focus(); },
+  sboter: v => { const l = blocsSeance(); if (l.length < 2) return dire('Garde au moins un bloc'); l.splice(+v, 1); garderBlocs(l); dessiner(); },
+  sbmonter: v => { const l = blocsSeance(), i = +v; [l[i - 1], l[i]] = [l[i], l[i - 1]]; garderBlocs(l); dessiner(); },
+  sbdefaut: () => { D.ecrire('reglages', { ...D.reglages(), blocs: [] }); dessiner(); },
   garderton: v => { D.ecrire(E.ouvert, { ...D.lire(E.ouvert), ton: v }); boiteChant(E.ouvert); dessiner(); },
   tajout: () => { if (T.liste.length < 24) T.liste.push(NOTES_TON[T.racine] + T.q); dessiner(); }, tote: v => { T.liste.splice(v, 1); dessiner(); }, tvide: () => { T.liste = []; dessiner(); }, tvoir: v => { C.onglet = 'accords'; changerJeu({ ton: +v }); scrollTo(0, 0); },
   dnote: v => { X.pc = +v; X.k = 0; X.basse = ''; sonner(); dessiner(); }, dgenre: v => { X.q = v; X.k = 0; X.basse = ''; sonner(); dessiner(); }, dpos: v => { X.k = +v; sonner(); dessiner(); }, decoute: v => sonner(v === 'arpege'),
@@ -547,11 +620,12 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const t = e.target, v = t.dataset.v;
-  if (t.dataset.c === 'bloc') { D.noter(v, minutes(Programme.blocs.find(b => b.id === v)), t.checked); if (E.chrono?.id === v) E.chrono = null; dessiner(); }
+  if (t.dataset.c === 'bloc') { D.noter(v, minutes(blocsSeance().find(b => b.id === v)), t.checked); if (E.chrono?.id === v) E.chrono = null; dessiner(); }
   else if (t.dataset.c === 'su') { const c = D.lire(v); marquer(v, t.checked ? 'Su' : 'En cours', c); dessiner(); if (t.checked) dire('Su. ' + quand(D.lire(v).revoir)); }
   else if (t.dataset.c === 'acquis') { D.cocher(v, t.checked); const o = [...document.querySelectorAll('details')].map(d => d.open); dessiner(); document.querySelectorAll('details').forEach((d, i) => { d.open = o[i]; }); }
   else if (t.dataset.c === 'dur') { D.noterPartie(E.ouvert, W.sel, { d: t.checked }); dessiner(); }
   else if (t.id === 'i-fichier') { const f = t.files[0]; if (f && f.size < 5e6) f.text().then(x => { $('#i-texte').value = x; }); else if (f) $('#i-err').textContent = 'Ce fichier est trop gros pour une sauvegarde.'; }
+  else if (t.dataset.sb) { const l = blocsSeance(), b = l[+t.dataset.i]; if (!b) return; if (t.dataset.sb === 't') { if (!t.value.trim()) return dessiner(); b.t = t.value.trim().slice(0, 40); } else b.min = Math.min(240, Math.max(1, Math.round(+t.value) || 10)); garderBlocs(l); dessiner(); }
   else if (t.id === 'w-tempo') { D.ecrire(E.ouvert, { ...D.lire(E.ouvert), tempo: +t.value ? Math.min(300, Math.max(20, +t.value)) : 0 }); dessiner(); }
   else if (t.id === 'c-date') ecrireCulte({ date: t.value }); else if (t.id === 'c-ajout') { if (t.value) ecrireCulte({ ids: [...D.culte().ids, t.value] }); }
   else if (t.dataset.c === 'metro') reglerMetro({ [v]: t.checked });
@@ -572,6 +646,9 @@ document.addEventListener('submit', e => {
     if (!D.ecrire(id, { statut: 'À apprendre', cree: D.jour(), ...(D.lire(id) || {}), ...n })) { $('#f-err').textContent = 'Écris un titre.'; $('#f-titre').focus(); return; }
     if (!f.dataset.v) try { localStorage.removeItem('touche-brouillon'); } catch { /* rien à effacer */ }
     E.demi = 0; $('#boite').close(); dessiner(); dire('Enregistré : ' + D.lire(id).titre);
+  } else if (f.id === 'factivite') {
+    const id = f.dataset.v || D.nouvelId('act-'), ok = D.ecrire(id, { ...(D.lire(id) || {}), date: $('#a-date').value, type: $('#a-type').value, min: +$('#a-min').value || 0, chant: $('#a-chant').value, note: $('#a-note').value.trim() });
+    if (!ok) return; $('#boite').close(); dessiner(); dire('Activité notée');
   } else if (f.id === 'fmesures') { const n = Math.min(160, Math.max(1, +$('#w-mes').value || 0)); D.ecrire(E.ouvert, { ...D.lire(E.ouvert), parties: Methode.parMesures(n) }); W.sel = 0; dessiner(true);
   } else if (f.id === 'fcolle') {
     const l = lignesColle($('#c-texte').value), type = $('#c-type').value; let n = 0;
