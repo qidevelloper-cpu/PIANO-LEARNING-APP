@@ -96,6 +96,30 @@ const Musique = (() => {
     return [...G.i.map((x, k) => ({ midi: base + x, nom: ecrire((ton.l + G.s[k]) % 7, (ton.pc + x) % 12).nom })), { midi: base + 12, nom: ton.nom }];
   };
 
+  // Accords faits seulement avec les notes d'une gamme. quatre : accords de 4 notes.
+  // Gamme de 7 notes : une tierce sur deux à partir de chaque note. Autres gammes : tous les accords usuels qui tiennent dedans.
+  const chiffre = (g, k, q) => {
+    const G = GAMMES[g], a = G.i[k] - MAJEURE[G.s[k]], r = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][G.s[k]], t = QUALITES[q].i;
+    return (a > 0 ? '♯' : a < 0 ? '♭' : '') + (t.includes(3) ? r.toLowerCase() : r) + (t.includes(3) && t.includes(6) ? (q === 'm7b5' ? 'ø' : '°') : t.includes(4) && t.includes(8) ? '+' : '');
+  };
+  const LIBRES = { 3: ['M', 'm', 'd', 'aug'], 4: ['maj7', 'm7', '7', '6', 'm7b5', 'd7'], sus: ['sus2', 'sus'], tons: ['7b5', '7s5'] };
+  function accordsGamme(ton, g, quatre) {
+    const G = GAMMES[g], n = G.i.length, out = [], faire = (k, q) => out.push({ ...bati(ecrire((ton.l + G.s[k]) % 7, ton.pc + G.i[k]), q), pc: (ton.pc + G.i[k]) % 12, chiffre: chiffre(g, k, q) });
+    if (n === 7) {
+      const types = quatre ? ['maj7', 'm7', '7', 'm7b5', 'mM7', 'maj75', 'd7'] : ['M', 'm', 'd', 'aug'];
+      G.i.forEach((x, k) => { const f = (quatre ? [0, 2, 4, 6] : [0, 2, 4]).map(e => (G.i[(k + e) % 7] - x + 12) % 12).join(); faire(k, types.find(q => QUALITES[q].i.join() === f)); });
+      return out;
+    }
+    const types = quatre ? [...LIBRES[4], ...(g === 'tons' ? LIBRES.tons : [])] : [...LIBRES[3], ...(n < 7 && g !== 'tons' ? LIBRES.sus : [])];
+    G.i.forEach((x, k) => types.forEach(q => { if (QUALITES[q].i.every(y => G.i.includes((x + y) % 12))) faire(k, q); }));
+    return out;
+  }
+  // Sur quels accords jouer une gamme de 5 ou 6 notes : ceux du ton d'où elle vient.
+  function accompagner(ton, g, quatre) {
+    if (g === 'blues') return [0, 3, 4].map(d => ({ ...accord(ton, d, '7'), pc: (ton.pc + MAJEURE[d]) % 12, chiffre: ROMAINS[d] + '7' }));
+    return g === 'pentaM' ? accordsGamme(ton, 'majeure', quatre) : g === 'pentam' ? accordsGamme(ton, 'mineureN', quatre) : [];
+  }
+
   // Chaque accord : [degré 0-6, qualité]. Sans qualité, l'accord naturel de la gamme.
   const PROGRESSIONS = [
     { id: 'base', n: 'I IV V I', u: 'Cantiques', a: [[0], [3], [4], [0]] },
@@ -161,6 +185,6 @@ const Musique = (() => {
   }
   function enBemols(pc, mineur) { return [5, 10, 3, 8, 1].includes((pc + (mineur ? 3 : 0)) % 12); }
 
-  return { TONS, QUALITES, GAMMES, PROGRESSIONS, degre, accord, position, plusProche, gamme, suite, bati, ecrire, tonProbable, transposer, hauteur, enBemols, TRIADES, SEPTIEMES };
+  return { TONS, QUALITES, GAMMES, PROGRESSIONS, degre, accord, position, plusProche, gamme, accordsGamme, accompagner, suite, bati, ecrire, tonProbable, transposer, hauteur, enBemols, TRIADES, SEPTIEMES };
 })();
 if (typeof module !== 'undefined') module.exports = Musique;

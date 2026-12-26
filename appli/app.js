@@ -3,7 +3,7 @@ const $ = s => document.querySelector(s), D = Donnees, M = Musique;
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const VUES = ['jour', 'chants', 'cercle', 'metronome', 'parcours'];
 const E = { vue: 'jour', filtre: 'tous', cherche: '', ouvert: null, demi: 0, instr: 'Ut', chrono: null, annuler: null };
-const C = { onglet: 'accords', ton: 0, base: 0, prog: 0, sept: false, pos: 0, i: 0, change: '0', son: true, jeu: 'tenu', actif: false, gamme: 'pentaM', doigts: 'notes', n: -1, ecoute: null, bon: 0, total: 0 };
+const C = { onglet: 'accords', ton: 0, base: 0, prog: 0, sept: false, pos: 0, i: 0, change: '0', son: true, jeu: 'tenu', actif: false, gamme: 'pentaM', doigts: 'notes', g4: false, ga: '', gk: 0, n: -1, ecoute: null, bon: 0, total: 0 };
 const K = { mode: 'accueil', fam: null, file: [], i: 0, x: null, choix: [], verdict: null, sansNoms: false, bons: 0, a: 0, serie: false };
 const A = Accords, X = { pc: 0, q: 'M', k: 0, basse: '', file: null, i: 0, x: null, touches: [], verdict: null, indice: false, bons: 0, retour: null };
 const T = { racine: 0, q: '', liste: [] };
@@ -314,6 +314,58 @@ function zoneJeu() {
     return clavier(g.map((n, i) => ({ ...n, fort: i === C.n, doigt: d?.[i] }))) + `${mains[0] ? `<div style="margin-top:10px">${seg('doigts', [['notes', 'Notes'], ['G', 'Doigts gauche'], ['D', 'Doigts droite']], C.doigts, 'Afficher')}</div>` : ''}<p style="margin-top:8px"><b>${M.TONS[C.ton].nom}</b> : ${h(g.map(n => n.nom).join(', '))}</p>${mains[0] ? `<p class="petit">En montant. Droite ${mains[0].join('‑')}. Gauche ${mains[1].join('‑')}. En descendant, lis à l'envers. Le dernier doigt change si tu t'arrêtes là : prends le plus proche.</p>` : ''}`; }
   return '';
 }
+// Tous les accords de la gamme choisie : une carte et son clavier par accord, le détail s'ouvre sous la rangée.
+const accordsVus = () => { const t = M.TONS[C.ton]; return { a: M.accordsGamme(t, C.gamme, C.g4), b: M.accompagner(t, C.gamme, C.g4) }; };
+const accordVu = cle => accordsVus()[cle[0]][+cle.slice(1)];
+// Un accord de 3 notes n'a pas de 3e renversement : la position choisie est ramenée à la dernière possible.
+const posVue = a => Math.min(C.gk, a.notes.length - 1);
+const sonnerAccord = (a, k = posVue(a)) => { Metro.audio(); M.position(a, k).forEach(n => Metro.note(n.midi, 0, 1.6, .17)); };
+const COULEURS = [['majeur', '#D3FF3D'], ['mineur', '#B983FF'], ['autre', '#FF9F45']];
+const famille = a => { const i = M.QUALITES[a.q].i; return i.includes(7) && i.includes(4) ? 0 : i.includes(7) && i.includes(3) ? 1 : 2; };
+// Clavier de nb touches blanches. Le nom de chaque note est écrit sous sa touche, noire ou blanche.
+function clavierNomme(notes, couleur, de, nb, fond = []) {
+  const noire = m => [1, 3, 6, 8, 10].includes(m % 12), act = new Map(notes.map(n => [n.midi, n.nom])), large = nb * 23;
+  const teinte = m => act.has(m) ? couleur : fond.includes(m % 12) ? (noire(m) ? '#5C4A7A' : '#E9DBFF') : noire(m) ? '#141216' : '#fff';
+  let blanches = '', noires = '', noms = '';
+  for (let m = noire(de) ? de - 1 : de, x = 0; x < large; m++) {
+    if (act.has(m)) noms += `<text x="${noire(m) ? x : x + 11.5}" y="87">${h(act.get(m))}</text>`;
+    if (noire(m)) noires += `<rect x="${x - 7}" y="1" width="14" height="43" rx="2" fill="${teinte(m)}" stroke="#141216" stroke-width="1.5"/>`;
+    else { blanches += `<rect x="${x + .5}" y="1" width="22" height="70" rx="3" fill="${teinte(m)}" stroke="#141216"/>`; x += 23; }
+  }
+  return `<svg class="cn" viewBox="0 0 ${large} 91" aria-hidden="true">${blanches}${noires}${noms}</svg>`;
+}
+function carteAccord(a, cle) {
+  const p = M.position(a, 0), c = COULEURS[famille(a)][1];
+  return `<button class="ca" data-a="gaccord" data-v="${cle}" aria-expanded="${cle === C.ga}" aria-label="${h(a.nom)}, ${a.qualite}, degré ${a.chiffre} : ${h(p.map(n => n.nom).join(', '))}"><span><b${a.nom.length > 6 ? ` style="font-size:${a.nom.length > 8 ? 15 : 17}px"` : ''}>${h(a.nom)}</b><i style="background:${c}">${a.chiffre}</i></span>${clavierNomme(p, c, p[0].midi, a.notes.length > 3 ? 8 : 7)}</button>`;
+}
+function detailAccord(a, cle) {
+  const k = posVue(a), p = M.position(a, k);
+  return `<div class="cd" role="region" aria-label="Détail de ${h(a.nom)}"><p><b class="gros">${h(a.nom)}</b> ${a.qualite}</p>${clavierNomme(p, COULEURS[famille(a)][1], 53, 16, M.gamme(M.TONS[C.ton], C.gamme).map(n => n.midi % 12))}
+    <p style="margin:6px 0 10px">Main droite, de gauche à droite : <b>${h(p.map(n => n.nom).join(', '))}</b>. En violet clair : les autres notes de la gamme.</p>${seg('gk', [[0, 'Fondam.'], [1, '1er renv.'], [2, '2e renv.'], ...(a.notes.length > 3 ? [[3, '3e']] : [])], k, 'Position')}
+    <div class="l" style="margin-top:8px"><button class="b" data-a="gson" data-v="${cle}">Réécouter</button><button class="b c" style="background:var(--clair)" data-a="gdico" data-v="${cle}">Fiche complète</button></div></div>`;
+}
+// Deux cartes par rangée : le détail suit la rangée de l'accord ouvert, donc aucune carte ne change de place.
+function grilleAccords(liste, p, fin = '') {
+  const cases = liste.map((a, i) => carteAccord(a, p + i)), n = C.ga[0] === p ? +C.ga.slice(1) : -1; if (fin) cases.push(fin);
+  if (n >= 0 && liste[n]) cases.splice(Math.min(n - n % 2 + 2, cases.length), 0, detailAccord(liste[n], C.ga));
+  return `<div class="gca">${cases.join('')}</div>`;
+}
+// Minuterie de « Écouter les accords » : null quand rien ne joue.
+let lecture = null;
+const texteLecture = () => { const n = accordsVus().a.length; return lecture ? 'Arrêter' : `Écouter les ${n} accords`; };
+function finLecture() { clearTimeout(lecture); lecture = null; document.querySelectorAll('.ca.joue').forEach(e => e.classList.remove('joue')); const b = $('.ecoute'); if (b) b.textContent = texteLecture(); }
+function lireAccord(i) {
+  const a = accordsVus().a[i], e = $(`.ca[data-v=a${i}]`); document.querySelectorAll('.ca.joue').forEach(x => x.classList.remove('joue'));
+  if (!a || !e) return finLecture();
+  sonnerAccord(a, 0); e.classList.add('joue'); e.scrollIntoView({ block: 'nearest' }); lecture = setTimeout(() => lireAccord(i + 1), 1300);
+}
+function vueAccordsGamme() {
+  const { a, b } = accordsVus(), t = M.TONS[C.ton].nom, vus = [...new Set([...a, ...b].map(famille))].sort();
+  return `<h2>Les accords de cette gamme</h2><p style="margin:-4px 0 10px"><b>${t}, ${M.GAMMES[C.gamme].n.replace(/^./, c => c.toLowerCase())}.</b> Touche un accord pour l'entendre.</p>
+  ${seg('g4', [[0, '3 notes'], [1, '4 notes']], C.g4 ? 1 : 0, 'Nombre de notes')}<p class="lg">${vus.map(f => `<span><i style="background:${COULEURS[f][1]}"></i>${COULEURS[f][0]}</span>`).join('')}</p>
+  ${a.length ? grilleAccords(a, 'a', a.length > 1 ? `<button class="ecoute${a.length % 2 ? '' : ' large'}" data-a="gtout">${texteLecture()}</button>` : '') : '<p class="carte">Aucun accord de 4 notes ne tient dans cette gamme.</p>'}
+  ${b.length ? `<h3 style="margin-top:20px">Accords pour l'accompagner</h3><p style="margin:4px 0 10px">Main gauche ou autre musicien : ces accords vont sous la gamme.</p>${grilleAccords(b, 'b')}` : ''}`;
+}
 function vueCercle() {
   const joue = Metro.etat.joue && C.actif, tete = `<h1>Cercle des quintes</h1><div style="margin-top:16px">${seg('onglet', [['cours', 'Cours'], ['cahier', 'Cahier'], ['dico', 'Accords'], ['accords', 'Suites'], ['gammes', 'Gammes'], ['ton', 'Ton'], ['oreille', 'Oreille']], C.onglet, 'Travail').replace('class="seg"', 'class="onglets"')}</div>`;
   if (C.onglet === 'cours') return tete + vueCours();
@@ -326,7 +378,7 @@ function vueCercle() {
   return tete + dessinCercle() + (C.onglet === 'accords' ? `<label class="champ">Progression<select id="s-prog">${options(M.PROGRESSIONS.map((p, i) => [i, p.n + ' : ' + p.u]), C.prog)}</select></label><div style="margin:10px 0">${seg('pos', [[0, 'Fondam.'], [1, '1er renv.'], [2, '2e renv.'], ...(l3 ? [[3, '3e']] : []), ['doux', 'Doux']], C.pos, 'Position')}</div>` : `<label class="champ">Gamme<select id="s-gamme">${options(Object.entries(M.GAMMES).map(([k, g]) => [k, g.n]), C.gamme)}</select></label><div style="height:12px"></div>`)
   + `<div id="jeu">${zoneJeu()}</div><div class="l" style="margin-top:14px"><button class="b" style="flex:1;min-height:56px;font-size:18px" data-a="jouer">${joue ? 'Arrêter' : 'Jouer avec le métronome'}</button><button class="b c r" data-a="bpm" data-v="-4" aria-label="Plus lent">−</button><b style="min-width:44px;text-align:center;font-size:20px" id="bpm2">${Metro.r.bpm}</b><button class="b c r" data-a="bpm" data-v="4" aria-label="Plus vite">+</button></div>
   <div class="carte" style="margin-top:14px">${C.onglet === 'accords' ? `<label class="champ" style="margin-top:0">Après chaque tour<select id="s-change">${options([['0', 'Rester dans le ton'], ['quinte', 'Passer à la quinte suivante'], ['demi', 'Monter d’un demi-ton']], C.change)}</select></label><label class="champ">Façon de jouer<select id="s-jeu">${options([['tenu', 'Accord tenu, cantique'], ['noires', 'Accord sur chaque temps, gospel'], ['reggae', 'Accord à contretemps, reggae']], C.jeu)}</select></label><label class="choix" style="margin-top:8px"><input type="checkbox" data-c="sept" id="x-sept"${C.sept ? ' checked' : ''}>Accords de septième</label>` : ''}<label class="choix"><input type="checkbox" data-c="son" id="x-son"${C.son ? ' checked' : ''}>Entendre le piano modèle</label></div>
-  <h2>${M.TONS[C.ton].nom} : ce que je sais</h2><div class="carte">${['Position fondamentale', '1er renversement', '2e renversement', 'Gamme majeure', 'Pentatonique'].map((t, k) => `<label class="choix"><input type="checkbox" data-c="acquis" data-v="ton${C.ton}-${k}" id="ton${C.ton}-${k}"${ac[`ton${C.ton}-${k}`] ? ' checked' : ''}>${t}</label>`).join('')}</div><p style="margin-top:10px;font-weight:650">${nb} acquis sur 60 dans les 12 tons</p>`;
+  ${C.onglet === 'gammes' ? vueAccordsGamme() : ''}<h2>${M.TONS[C.ton].nom} : ce que je sais</h2><div class="carte">${['Position fondamentale', '1er renversement', '2e renversement', 'Gamme majeure', 'Pentatonique'].map((t, k) => `<label class="choix"><input type="checkbox" data-c="acquis" data-v="ton${C.ton}-${k}" id="ton${C.ton}-${k}"${ac[`ton${C.ton}-${k}`] ? ' checked' : ''}>${t}</label>`).join('')}</div><p style="margin-top:10px;font-weight:650">${nb} acquis sur 60 dans les 12 tons</p>`;
 }
 Metro.sur('mesure', ({ t, mesure, duree }) => {
   if (!C.actif) return;
@@ -531,7 +583,7 @@ function reglerMetro(n, dessin = true) { Metro.regler(n); clearTimeout(reglerMet
 function clicSimple(bpm) { if (Metro.etat.joue) Metro.arreter(); E.avant = { ...Metro.r }; C.actif = false; Metro.regler({ ...Metro.DEFAUT, bpm, accents: [1, 1, 1, 1], volume: Metro.r.volume, son: Metro.r.son, vibre: Metro.r.vibre, decompte: false }); Metro.demarrer(); }
 const majBpm = () => { for (const s of ['#bpm', '#bpm2']) if ($(s)) $(s).textContent = Metro.r.bpm; if ($('#m-bpm')) $('#m-bpm').value = Metro.r.bpm; if ($('#tnom')) $('#tnom').textContent = Metro.nomTempo(Metro.r.bpm); };
 Metro.sur('etat', () => { if (!Metro.etat.joue) { E.depuis = 0; if (E.avant) { const a = E.avant; E.avant = null; Metro.regler(a); } if (C.actif) { C.actif = false; C.n = -1; } } majBpm(); if (Metro.etat.joue !== E.jouait) { E.jouait = Metro.etat.joue; dessiner(); } });
-const changerJeu = n => { Object.assign(C, n); if (Metro.etat.joue && C.actif) Metro.arreter(); C.base = C.ton; C.i = 0; C.n = -1; dessiner(); };
+const changerJeu = n => { Object.assign(C, n); if (Metro.etat.joue && C.actif) Metro.arreter(); C.base = C.ton; C.i = 0; C.n = -1; C.ga = ''; C.gk = 0; finLecture(); dessiner(); };
 
 const ACTIONS = {
   vue: v => { if (v === 'chants' && E.vue === v && W.sous !== 'guide') W.sous = 'liste'; aller(v); }, stop: () => Metro.arreter(), fermer: () => $('#boite').close(),
@@ -543,8 +595,12 @@ const ACTIONS = {
   avis: v => { const c = D.reviser(E.ouvert, v); $('#boite').close(); dessiner(); if (c) dire(c.titre + ' : ' + quand(c.revoir)); },
   demi: v => { E.demi = (E.demi + +v) % 12; boiteChant(E.ouvert); }, annuler: () => { E.annuler?.(); $('#bulle').hidden = true; },
   onglet: v => { CO.lecon = null; changerJeu({ onglet: v }); }, doigts: v => { C.doigts = v; dessiner(); }, ton: v => changerJeu({ ton: +v }), pos: v => { C.pos = v === 'doux' ? v : +v; dessiner(); },
+  gaccord: v => { finLecture(); if (C.ga === v) C.ga = ''; else { C.ga = v; sonnerAccord(accordVu(v)); } dessiner(); $('.cd')?.scrollIntoView({ block: 'nearest' }); },
+  gk: v => { finLecture(); C.gk = +v; sonnerAccord(accordVu(C.ga)); dessiner(); }, gson: v => { finLecture(); sonnerAccord(accordVu(v)); },
+  g4: v => { C.g4 = +v === 1; C.ga = ''; finLecture(); dessiner(); }, gtout: () => { if (lecture) return finLecture(); if (Metro.etat.joue && C.actif) { Metro.arreter(); dessiner(); } lireAccord(0); $('.ecoute').textContent = texteLecture(); },
+  gdico: v => { const a = accordVu(v); Object.assign(X, { pc: a.pc, q: a.q, k: posVue(a), basse: '', file: null, retour: null }); changerJeu({ onglet: 'dico' }); scrollTo(0, 0); },
   accord: v => { C.i = +v; const x = voix(C.ton)[C.i]; if (!Metro.etat.joue) { Metro.audio(); x.p.forEach(n => Metro.note(n.midi, 0, 1.8, .18)); } $('#jeu').innerHTML = zoneJeu(); },
-  jouer: () => { if (Metro.etat.joue) { const a = C.actif; Metro.arreter(); if (a) return; } C.base = C.ton; C.i = 0; C.actif = true; Metro.demarrer(); },
+  jouer: () => { finLecture(); if (Metro.etat.joue) { const a = C.actif; Metro.arreter(); if (a) return; } C.base = C.ton; C.i = 0; C.actif = true; Metro.demarrer(); },
   ecouter: () => { if (!C.ecoute || C.ecoute.rep) { const q = ['M', 'm', '7'][Math.floor(Math.random() * 3)]; C.ecoute = { acc: M.accord(M.TONS[Math.floor(Math.random() * 12)], 0, q), rep: null }; } Metro.audio(); M.position(C.ecoute.acc, 0).forEach(n => Metro.note(n.midi, 0, 2.4, .18)); dessiner(); },
   repondre: v => { if (C.ecoute.rep) return; C.ecoute.rep = v; C.total++; if (v === C.ecoute.acc.q) C.bon++; dessiner(); },
   sous: v => { W.sous = v; W.conseil = W.aide = ''; if (v === 'gestes') { const g = Methode.gesteDuJour(D.gestes(), D.reglages().semestre); if (g) W.geste = g.id; reprendreGeste(); } dessiner(true); },
