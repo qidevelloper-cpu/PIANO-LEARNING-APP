@@ -27,6 +27,7 @@ const Donnees = (() => {
         lien: lien(d.lien), notes: texte(d.notes, 8000), niveau: entier(d.niveau, 0, 6, 0), frequence: entier(d.frequence, 0, 365, 0),
         vu: estJour(d.vu) ? d.vu : '', revoir: estJour(d.revoir) ? d.revoir : '', fois: entier(d.fois, 0, 1e5, 0),
         tempo: d.tempo ? entier(d.tempo, 20, 300, 0) : 0, filage: estObjet(d.filage) && estJour(d.filage.d) ? { d: d.filage.d, a: entier(d.filage.a, 0, 3, 0) } : null,
+        sa: !!d.sa || (estObjet(d.filage) && d.filage.a === 0),
         parties: (Array.isArray(d.parties) ? d.parties : []).filter(p => estObjet(p) && texte(p.n, 60).trim()).slice(0, 40).map(p => ({ n: texte(p.n, 60).trim(), x: entier(p.x, 1, 99, 1), d: !!p.d, e: entier(p.e, 0, 7, 0), v: estJour(p.v) ? p.v : '' })),
         cree: estJour(d.cree) ? d.cree : jour() };
     }
@@ -35,7 +36,7 @@ const Donnees = (() => {
       if (estObjet(d.jours)) for (const [k, v] of Object.entries(d.jours)) if (/^\d\d$/.test(k) && estObjet(v)) jours[k] = { fait: (Array.isArray(v.fait) ? v.fait : []).filter(x => typeof x === 'string').slice(0, 9), min: entier(v.min, 0, 1440, 0) };
       return { maj, jours };
     }
-    if (id === 'reglages') return { maj, duree: [30, 60, 120].includes(d.duree) ? d.duree : 60, semestre: entier(d.semestre, 0, 5, 0), semaine: entier(d.semaine, 0, 25, 0), metro: estObjet(d.metro) ? d.metro : null,
+    if (id === 'reglages') return { maj, duree: [30, 60, 120].includes(d.duree) ? d.duree : 60, semestre: entier(d.semestre, 0, 5, 0), semaine: entier(d.semaine, 0, 25, 0), voix: !!d.voix, debit: [.8, 1, 1.2].includes(d.debit) ? d.debit : 1, metro: estObjet(d.metro) ? d.metro : null,
       blocs: (Array.isArray(d.blocs) ? d.blocs : []).filter(b => estObjet(b) && /^[a-z0-9-]{1,20}$/.test(b.id) && texte(b.t, 40).trim()).slice(0, 9).map(b => ({ id: b.id, t: texte(b.t, 40).trim(), min: entier(b.min, 1, 240, 10), note: texte(b.note, 120) })) };
     if (id.startsWith('act-')) return estJour(d.date) ? { maj, date: d.date, type: ACTIVITES.includes(d.type) ? d.type : 'Autre', min: entier(d.min, 0, 600, 0), note: texte(d.note, 500), chant: /^chant-[a-z0-9]{1,40}$/.test(d.chant) ? d.chant : '' } : null;
     if (id === 'cours') {
@@ -48,8 +49,10 @@ const Donnees = (() => {
       if (estObjet(d.ex)) for (const [k, v] of Object.entries(d.ex)) if (forme.test(k) && estObjet(v) && estJour(v.r)) ex[k] = { n: entier(v.n, 0, 6, 0), r: v.r, f: entier(v.f, 1, 1e5, 1), j: entier(v.j, 0, 1e5, 0) };
       return { maj, ex };
     }
+    if (id === 'accjour') { const ok = l => (Array.isArray(l) ? l : []).filter(x => typeof x === 'string' && /^\d{1,2}-[a-zA-Z0-9]{1,6}$/.test(x)).slice(0, 5); return { maj, date: estJour(d.date) ? d.date : '', l: ok(d.l), fait: ok(d.fait) }; }
     if (id === 'culte') return { maj, date: estJour(d.date) ? d.date : '', ids: (Array.isArray(d.ids) ? d.ids : []).filter(x => typeof x === 'string' && /^chant-[a-z0-9]{1,40}$/.test(x)).slice(0, 30) };
     if (id === 'gestes') { const ex = {}; if (estObjet(d.ex)) for (const [k, v] of Object.entries(d.ex)) if (/^[a-z]{1,12}-[dg]$/.test(k) && estObjet(v)) ex[k] = { b: entier(v.b, 0, 200, 0), v: estJour(v.v) ? v.v : '' }; return { maj, ex }; }
+    if (id === 'objectifs') { const ex = {}; if (estObjet(d.ex)) for (const [k, v] of Object.entries(d.ex)) if (/^[a-z0-9-]{1,30}$/.test(k) && estObjet(v)) ex[k] = { n: entier(v.n, 0, 1000, 0), ...(/^[01]{1,10}$/.test(v.d) ? { d: v.d } : {}) }; return { maj, ex }; }
     if (id === 'acquis') { const liste = {}; if (estObjet(d.liste)) for (const [k, v] of Object.entries(d.liste)) if (/^[a-z0-9-]{1,30}$/.test(k) && v) liste[k] = true; return { maj, liste }; }
     if (id.startsWith('rythme-')) return texte(d.nom, 40) && estObjet(d.metro) ? { maj, nom: texte(d.nom, 40), metro: d.metro } : null;
     return null;
@@ -114,6 +117,10 @@ const Donnees = (() => {
   const gestes = () => docs.gestes?.ex || {};
   const noterGeste = (cle, b) => ecrire('gestes', { ex: { ...gestes(), [cle]: { b: Math.max(b, gestes()[cle]?.b || 0), v: jour() } } });
 
+  // Étapes cochées, notes lues, réponses à l'oreille.
+  const essais = () => docs.objectifs?.ex || {};
+  const noterEssai = (cle, v) => ecrire('objectifs', { ex: { ...essais(), [cle]: v } });
+
   const auJournal = (s = jour()) => docs['journal-' + s.slice(0, 7)]?.jours[s.slice(8)] || { fait: [], min: 0 };
   function noter(bloc, min, oui, s = jour()) {
     const id = 'journal-' + s.slice(0, 7), jours = { ...(docs[id]?.jours || {}) }, a = auJournal(s), deja = a.fait.includes(bloc);
@@ -134,7 +141,7 @@ const Donnees = (() => {
     let n = 0; for (const [k, v] of Object.entries(j.docs)) if (fusionner(k, v)) { n++; envoyer(k); }
     garder(); return n;
   }
-  return { TYPES, STATUTS, INTERVALLES, ACTIVITES, activites, minutesDu, cours, jour, plus, ecart, dateDe, lien, propre, charger, relier, ecrire, reglages, chants, rythmes, nouvelId, acquis, cocher, reviser, aRevoir, exos, noterExo, noterPartie, culte, gestes, noterGeste, auJournal, noter, totalMinutes, exporter, importer,
+  return { TYPES, STATUTS, INTERVALLES, ACTIVITES, activites, minutesDu, cours, jour, plus, ecart, dateDe, lien, propre, charger, relier, ecrire, reglages, chants, rythmes, nouvelId, acquis, cocher, reviser, aRevoir, exos, noterExo, noterPartie, culte, gestes, noterGeste, essais, noterEssai, auJournal, noter, totalMinutes, exporter, importer,
     lire: id => docs[id], supprimer: id => ecrire(id, { supprime: true }), get etat() { return etat; }, suivre: f => { abonne = f; } };
 })();
 if (typeof module !== 'undefined') module.exports = Donnees;

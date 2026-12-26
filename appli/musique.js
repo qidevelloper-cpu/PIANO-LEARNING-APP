@@ -141,6 +141,9 @@ const Musique = (() => {
     { id: 'chroma', n: 'iii ♭III7 ii ♭II7 I', u: 'Basse qui descend, jazz', a: [[2, 'm7'], [2, '7', -1], [1, 'm7'], [1, '7', -1], [0, 'maj7']] },
     { id: 'bartok', n: 'ii ♭VII7 I', u: 'Dominante de Bartók', a: [[1, 'm7'], [6, '7', -1], [0, 'maj7'], [0, 'maj7']] },
     { id: 'neuf', n: 'ii9 V9 I9', u: 'Neuvièmes, gospel et jazz', a: [[1, 'm9'], [4, '9'], [0, 'maj9'], [0, 'maj9']] },
+    { id: 'six', n: 'vi ii V I', u: 'Tour complet, jazz et gospel', sept: true, a: [[5], [1], [4], [0]] },
+    { id: 'parents', n: 'I vi', u: 'Un ton et son relatif mineur', a: [[0], [5], [0], [5]] },
+    { id: 'augmente', n: 'I I+ IV', u: 'Quinte qui monte, gospel', a: [[0], [0, 'aug'], [3], [3]] },
     { id: 'mineur', n: 'ii V i mineur', u: 'Jazz et chants en mineur', a: [[1, 'm7b5'], [4, '7b9'], [0, 'm'], [0, 'm']] }
   ];
   const suite = (ton, prog, sept) => prog.a.map(([d, q, alt]) => accord(ton, d, q || (sept || prog.sept ? SEPTIEMES : TRIADES)[d], alt));
@@ -185,6 +188,44 @@ const Musique = (() => {
   }
   function enBemols(pc, mineur) { return [5, 10, 3, 8, 1].includes((pc + (mineur ? 3 : 0)) % 12); }
 
-  return { TONS, QUALITES, GAMMES, PROGRESSIONS, degre, accord, position, plusProche, gamme, accordsGamme, accompagner, suite, bati, ecrire, tonProbable, transposer, hauteur, enBemols, TRIADES, SEPTIEMES };
+  /* Expliquer le ton d'un chant */
+  const triade = (t, d) => ({ pc: (t.pc + MAJEURE[d]) % 12, q: TRIADES[d], nom: degre(t, d).nom + (TRIADES[d] === 'm' ? 'm' : TRIADES[d] === 'd' ? '°' : '') });
+  const dedans = (a, t) => { const d = MAJEURE.indexOf((a.pc - t.pc + 12) % 12); return d >= 0 && TRIADES[d] === a.q && (!a.dom || d === 4) ? d : -1; };
+  const degreDans = (symbole, t) => { const d = dedans(lireAccord(symbole), t); return d < 0 ? '' : ROMAINS[d]; };
+  // Tons majeurs qui contiennent tous les accords donnés.
+  function tonsPossibles(symboles) { const A = symboles.map(lireAccord).filter(Boolean); return A.length ? TONS.filter(t => A.every(a => dedans(a, t) >= 0)) : []; }
+  // Le ton retenu et les raisons, en phrases courtes : [titre, texte].
+  function expliquerTon(symboles) {
+    const A = symboles.map(lireAccord).filter(Boolean); if (!A.length) return null;
+    // Le meilleur ton contient le plus d'accords ; le premier et le dernier accord départagent.
+    const blues = (a, t) => a.dom && [0, 5].includes((a.pc - t.pc + 12) % 12); // Sol7 et Do7 en Sol : normal en blues.
+    const bout = (a, t) => dedans(a, t) === 0 || (A.length > 2 && a.dom && a.pc === t.pc) ? 1 : dedans(a, t) === 5 && A.length > 2 ? .8 : 0;
+    const R = TONS.map(t => ({ ton: t, note: A.reduce((n, a) => n + (dedans(a, t) >= 0 ? 1 : blues(a, t) ? .7 : 0), 0) + .3 * bout(A[0], t) + .5 * bout(A.at(-1), t) })).sort((a, b) => b.note - a.note);
+    const noms = symboles.filter(x => lireAccord(x)), possibles = tonsPossibles(symboles), ton = R[0].ton, seuls = [...new Set(A.map(a => a.pc + a.q))].length;
+    const bl = [...new Set(noms.filter((_, i) => dedans(A[i], ton) < 0 && blues(A[i], ton)))], D = A.map(a => blues(a, ton) && dedans(a, ton) < 0 ? a.pc === ton.pc ? 0 : 3 : dedans(a, ton)), a = d => D.includes(d), n = d => triade(ton, d).nom, dernier = A.at(-1), raisons = [], relatif = n(5);
+    const mineur = dernier.q === 'm' && dernier.pc === triade(ton, 5).pc && A.length > 2;
+    if (a(0) && a(3) && a(4)) raisons.push(['Les 3 accords majeurs sont voisins.', `${n(3)}, ${n(0)} et ${n(4)} se touchent sur le cercle. Celui du milieu est le ton : ${ton.nom}.`]);
+    else if (a(0) && (a(3) || a(4))) raisons.push([`${n(0)} et ${n(a(3) ? 3 : 4)} sont voisins sur le cercle.`, `C'est le I et le ${a(3) ? 'IV' : 'V'} de ${ton.nom}. Cherche aussi ${n(a(3) ? 4 : 3)} pour en être sûr.`]);
+    else if (a(3) && a(4)) raisons.push([`${n(3)} et ${n(4)} entourent ${ton.nom} sur le cercle.`, `C'est le IV et le V. Le ton est entre les deux : ${ton.nom}.`]);
+    if (A.length > 1) {
+      if (mineur) raisons.push([`Le chant finit sur ${relatif}.`, `Il se repose sur l'accord mineur. Le ton est donc ${degre(ton, 5).nom} mineur, le relatif de ${ton.nom}.`]);
+      else if (D.at(-1) === 0) raisons.push([`Le chant se repose sur ${ton.nom}.`, D[0] === 0 ? 'C\'est le premier et le dernier accord.' : 'C\'est le dernier accord. Le dernier accord est souvent celui du ton.']);
+      else raisons.push([`Tes accords ne finissent pas sur ${ton.nom}.`, 'Écoute la toute fin du chant. Le dernier accord est souvent celui du ton.']);
+    }
+    if (D.some((d, i) => d === 4 && D[i + 1] === 0)) raisons.push([`${n(4)} mène à ${ton.nom}.`, 'L\'accord V donne envie de rentrer à la maison.']);
+    const min = [1, 2, 5].filter(a); if (min.length && !mineur) raisons.push([`${min.map(n).join(', ')} : de la famille.`, `${min.length > 1 ? 'Ces accords mineurs sont' : 'Cet accord mineur est'} dans le ton de ${ton.nom}.${a(5) ? ` Si le chant finissait sur ${relatif}, le ton serait ${degre(ton, 5).nom} mineur.` : ''}`]);
+    if (bl.length) raisons.push([`${bl.join(', ')} : couleur blues.`, 'Un accord 7 sur le I ou le IV est courant en blues et en gospel.']);
+    const hors = [...new Set(noms.filter((_, i) => D[i] < 0))]; if (hors.length) raisons.push([`${hors.join(', ')} : hors du ton.`, 'C\'est peut-être un accord de passage, ou un accord mal entendu. Écoute-le encore.']);
+    // Pour trancher : les accords I, IV, V qui manquent dans chaque ton possible.
+    const ont = new Set(A.map(x => x.pc + x.q)), choix = possibles.length > 1 ? R.map(x => x.ton).filter(t => possibles.includes(t)).concat(possibles).filter((t, i, l) => l.indexOf(t) === i).slice(0, 3).map(t => ({ ton: t, accords: [3, 0, 4].map(d => triade(t, d)).filter(x => !ont.has(x.pc + x.q)).map(x => x.nom) })).filter(x => x.accords.length) : [];
+    return { ton, mineur, relatif: degre(ton, 5).nom, degres: D.map((d, i) => d < 0 ? 'hors du ton' : ROMAINS[d] + (A[i].dom ? '7' : '')), places: D, possibles, sur: possibles.length === 1, seuls, raisons, choix };
+  }
+  // Gamme du chant : ses notes, et les 2 notes à comparer avec les tons voisins.
+  function verifierTon(ton) {
+    const gauche = TONS[(ton.i + 11) % 12], droite = TONS[(ton.i + 1) % 12];
+    return { gamme: gamme(ton, 'majeure'), penta: gamme(ton, 'pentaM').slice(0, 5), essais: [{ juste: degre(ton, 6), autre: ecrire((degre(ton, 6).l), degre(ton, 6).pc - 1), ton: gauche }, { juste: degre(ton, 3), autre: ecrire(degre(ton, 3).l, degre(ton, 3).pc + 1), ton: droite }] };
+  }
+
+  return { triade, degreDans, tonsPossibles, expliquerTon, verifierTon, TONS, QUALITES, GAMMES, PROGRESSIONS, degre, accord, position, plusProche, gamme, accordsGamme, accompagner, suite, bati, ecrire, tonProbable, transposer, hauteur, enBemols, TRIADES, SEPTIEMES };
 })();
 if (typeof module !== 'undefined') module.exports = Musique;

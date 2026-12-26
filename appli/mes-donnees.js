@@ -18,6 +18,7 @@ window.MES_DONNEES = {
    "fois": 0,
    "tempo": 0,
    "filage": null,
+   "sa": null,
    "parties": [
     {
      "n": "Couplet 1 : Mim Do Sol Re",
@@ -45,6 +46,7 @@ window.MES_DONNEES = {
    "fois": 0,
    "tempo": 0,
    "filage": null,
+   "sa": null,
    "parties": [
     {
      "n": "Couplet 1 : Sol Sol",
@@ -100,6 +102,7 @@ window.MES_DONNEES = {
    "fois": 0,
    "tempo": 0,
    "filage": null,
+   "sa": null,
    "parties": [
     {
      "n": "Intro 1 : Do Re Sol Mim",

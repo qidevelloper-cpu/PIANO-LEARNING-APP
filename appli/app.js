@@ -2,16 +2,55 @@
 const $ = s => document.querySelector(s), D = Donnees, M = Musique;
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const VUES = ['jour', 'chants', 'cercle', 'metronome', 'parcours'];
-const E = { vue: 'jour', filtre: 'tous', cherche: '', ouvert: null, demi: 0, instr: 'Ut', chrono: null, annuler: null };
-const C = { onglet: 'accords', ton: 0, base: 0, prog: 0, sept: false, pos: 0, i: 0, change: '0', son: true, jeu: 'tenu', actif: false, gamme: 'pentaM', doigts: 'notes', g4: false, ga: '', gk: 0, n: -1, ecoute: null, bon: 0, total: 0 };
+const E = { vue: 'jour', filtre: 'tous', cherche: '', ouvert: null, demi: 0, instr: 'Ut', chrono: null, annuler: null, but: null, sem: null };
+// Série de questions lancée depuis un objectif : notes à lire ou oreille.
+const Q = { type: '', i: 0, sur: 10, bons: 0, q: null, rep: null, touches: [] };
+const C = { onglet: 'accords', ton: 0, base: 0, prog: 0, sept: false, pos: 0, i: 0, change: '0', son: true, jeu: 'tenu', actif: false, gamme: 'pentaM', doigts: 'notes', g4: false, ga: '', gk: 0, gi: {}, n: -1, ecoute: null, bon: 0, total: 0 };
 const K = { mode: 'accueil', fam: null, file: [], i: 0, x: null, choix: [], verdict: null, sansNoms: false, bons: 0, a: 0, serie: false };
-const A = Accords, X = { pc: 0, q: 'M', k: 0, basse: '', file: null, i: 0, x: null, touches: [], verdict: null, indice: false, bons: 0, retour: null };
-const T = { racine: 0, q: '', liste: [] };
+const A = Accords, X = { pc: 0, q: 'M', k: 0, basse: '', file: null, i: 0, x: null, touches: [], verdict: null, indice: false, bons: 0, retour: null, page: 'accueil', app: null };
+const T = { racine: 0, q: '', liste: [], mode: '', ton: 0, mineur: false, pas: 0, repos: null };
 const JOURS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 const seg = (a, liste, cur, nom) => `<div class="seg" role="group" aria-label="${nom}">${liste.map(([v, t]) => `<button data-a="${a}" data-v="${v}" aria-pressed="${String(v) === String(cur)}">${t}</button>`).join('')}</div>`;
 const options = (liste, cur) => liste.map(([v, t]) => `<option value="${h(v)}"${String(v) === String(cur) ? ' selected' : ''}>${h(t)}</option>`).join('');
 const dateCourte = s => D.dateDe(s).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' });
 function quand(s) { const n = D.ecart(D.jour(), s); return n < 0 ? `à revoir depuis ${-n} jour${n < -1 ? 's' : ''}` : n === 0 ? "à revoir aujourd'hui" : n === 1 ? 'à revoir demain' : n < 14 ? `à revoir dans ${n} jours` : 'à revoir le ' + dateCourte(s); }
+
+/* Lecture à voix haute : un bouton lit le texte marqué data-texte et surligne la phrase */
+const LU = { cle: null, zone: null, i: -1 };
+const ICONE_VOIX = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4 4 0 010 6M18 6.500a8 8 0 010 11"/></svg>';
+const bVoix = (cle, nom) => Voix.dispo ? `<button class="hp${LU.cle === cle ? ' on' : ''}" data-a="dire" data-v="${cle}" aria-label="Écouter : ${h(nom)}">${ICONE_VOIX}</button>` : '';
+// Un texte et son bouton, côte à côte.
+const avecVoix = (cle, nom, html) => `<div class="av"><div data-texte="${cle}">${html}</div>${bVoix(cle, nom)}</div>`;
+// Coupe la zone en phrases. Chaque phrase garde ses morceaux de texte, pour les surligner ensemble.
+function couperZone(z) {
+  if (z.phrases) return z.phrases; z.phrases = [];
+  const blocs = z.matches('p,li') ? [z] : [...z.querySelectorAll('p,li,h2,h3')].filter(e => !e.parentElement.closest('p,li') && !e.closest('.muet,button,label'));
+  for (const bl of blocs.length ? blocs : [z]) {
+    const w = document.createTreeWalker(bl, NodeFilter.SHOW_TEXT, { acceptNode: n => n.parentElement.closest('.muet,button,label,svg') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT }), noeuds = []; while (w.nextNode()) noeuds.push(w.currentNode);
+    let bas = 0; const l = Voix.decouper(noeuds.map(n => n.data).join('')).map(t => { const p = { t, de: bas, a: bas + t.length, els: [] }; bas = p.a; return p; }); bas = 0;
+    for (const n of noeuds) { const de = bas, t = n.data, f = document.createDocumentFragment(); bas += t.length;
+      for (const p of l) { const x = Math.max(p.de, de), y = Math.min(p.a, bas); if (x >= y) continue; const sp = document.createElement('span'); sp.textContent = t.slice(x - de, y - de); p.els.push(sp); f.append(sp); }
+      n.replaceWith(f); }
+    z.phrases.push(...l.filter(p => /[\p{L}\d]/u.test(p.t)));
+  }
+  return z.phrases;
+}
+const zoneLue = () => LU.cle && document.querySelector(`[data-texte="${CSS.escape(LU.cle)}"]`);
+function majLecteur() {
+  const e = Voix.etat, b = $('#lecteur'), actif = e.joue || !!e.erreur; if (!actif) LU.cle = null;
+  document.querySelectorAll('.hp').forEach(x => x.classList.toggle('on', x.dataset.v === LU.cle)); document.querySelectorAll('.lu-ici').forEach(x => x.classList.remove('lu-ici'));
+  b.hidden = !actif; document.body.classList.toggle('lit', actif); if (!actif) { LU.i = -1; return; }
+  if (e.erreur) { b.innerHTML = `<div class="l e" style="flex-wrap:nowrap"><p role="alert">${e.erreur}</p><button class="b v" data-a="vfin">Fermer</button></div>`; return; }
+  const z = zoneLue(), p = z && couperZone(z)[e.i]; p?.els.forEach(x => x.classList.add('lu-ici')); if (p && LU.i !== e.i) p.els[0]?.scrollIntoView({ block: 'center' }); LU.i = e.i;
+  const ic = (d, plein) => `<svg viewBox="0 0 24 24" aria-hidden="true"${plein ? ' class="plein"' : ''}><path d="${d}"/></svg>`;
+  b.innerHTML = `<div class="l e"><b>Phrase ${e.i + 1} sur ${e.total}</b><button class="fin" data-a="vfin">Fermer</button></div><div class="pb"><i style="width:${100 * (e.i + 1) / e.total}%"></i></div><div class="cde"><button data-a="vpas" data-v="-1" aria-label="Phrase d'avant">${ic('M17 5v14L8 12zM5 5v14', 1)}</button><button class="p" data-a="vpause" aria-label="${e.pause ? 'Reprendre' : 'Pause'}">${e.pause ? ic('M8 5v14l11-7z', 1) : ic('M8 5v14M16 5v14')}</button><button data-a="vpas" data-v="1" aria-label="Phrase d'après">${ic('M7 5v14l9-7zM19 5v14', 1)}</button>${[.8, 1, 1.2].map(v => `<button class="vit" data-a="vdebit" data-v="${v}" aria-pressed="${e.vitesse === v}" aria-label="Vitesse ${String(v).replace('.', ',')}">${String(v).replace('.', ',')}</button>`).join('')}</div>`;
+}
+Voix.suivre(majLecteur);
+// Après chaque dessin : la lecture continue si le texte est encore là, sinon elle s'arrête.
+function garderLecture() { if (!LU.cle) return; const z = zoneLue(); if (!z || couperZone(z).length !== Voix.etat.total) Voix.arreter(); else majLecteur(); }
+// Lecture automatique d'une explication, après le son de l'accord.
+function direSeul(cle) { if (!Voix.dispo || !D.reglages().voix) return; setTimeout(() => { if (!LU.cle && document.querySelector(`[data-texte="${CSS.escape(cle)}"]`)) ACTIONS.dire(cle); }, 2200); }
+const caseVoix = () => Voix.dispo ? `<div class="carte"><label class="choix"><input type="checkbox" data-c="voix" id="r-voix"${D.reglages().voix ? ' checked' : ''}><span>Lire les corrections et les consignes tout seul</span></label><p class="petit doux">Pratique quand tes mains sont sur le piano. C'est la voix de ton téléphone.</p></div>` : '';
 
 /* Séance du jour */
 /* Texte enrichi : **gras**, listes « - », encadré « > À retenir ». Tout est échappé avant. */
@@ -55,18 +94,69 @@ function formActivite(id) {
 }
 
 /* Cours tirés des livres (dépôt privé) */
-const CO = { lecon: null };
+const CO = { lecon: null, exo: null };
 const LIEN_PRIVE = 'https://github.com/qidevelloper-cpu/PIANO-LEARNING/blob/main/prive/Mes-donnees-privees.txt';
 const toutesLecons = () => D.cours().flatMap(l => l.lecons.map(x => ({ ...x, livre: l })));
+// Suites à travailler pour chaque cours. Un cours absent d'ici n'a pas de suite d'accords.
+const SUITES_COURS = { c1: ['base', 'quintes'], c2: ['base', 'louange', 'ballade'], c3: ['base', 'louange'], c5: ['parents', 'louange'], c6: ['gospel', 'jazz'], c7: ['augmente', 'passage', 'second'], c8: ['triton', 'chroma', 'bartok'], c9: ['jazz', 'six', 'long', 'mineur'], c10: ['blues', 'amen'], c11: ['tour', 'adoration'], c13: ['base'], ca: ['quintes'], a2: ['base', 'ballade'], p2: ['jazz', 'neuf'], g5: ['base'], g10: ['base', 'amen', 'louange'] };
+const TONS_ETUDE = [0, 1, 11, 2, 10, 3, 9, 4, 8, 5, 7, 6]; // Les tons les plus joués au culte d'abord.
+const prog = id => M.PROGRESSIONS.findIndex(p => p.id === id), cleX = (id, t) => `x-${id}-${t}`, tonsFaits = id => TONS_ETUDE.filter(t => D.essais()[cleX(id, t)]?.n).length;
+function exercicesCours(lecon) {
+  const l = SUITES_COURS[lecon]; if (!l) return '';
+  return `<div class="carte" style="margin-top:12px;background:var(--citron)"><h2 style="margin:0;font-size:24px">Fais les exercices de ce cours</h2><p style="margin-top:4px;font-weight:650">Avec le cercle, la gamme et les accords</p>${l.map(id => { const p = M.PROGRESSIONS[prog(id)], n = tonsFaits(id); return `<div class="bt" style="margin-top:8px;padding:12px"><div class="l e" style="flex-wrap:nowrap"><div><b style="font-size:19px;font-weight:850">${p.n}</b><br><span>${p.u}, ${n} sur 12 tons</span></div><button class="b" data-a="xouvrir" data-v="${id}" aria-label="Jouer ${p.n}">Jouer</button></div><div style="display:flex;margin-top:9px">${jauge(Math.round(100 * n / 12), p.n)}</div></div>`; }).join('')}</div>`;
+}
+const enSuite = () => C.onglet === 'accords' || (C.onglet === 'cours' && !!CO.exo);
+const BLEU = '#8FD3FF', FONCTIONS = { 0: '#D3FF3D', 3: '#FF9F45', 4: '#FF8CC3', 1: '#B983FF', 2: '#B983FF', 5: '#B983FF' };
+// Degré écrit en chiffres romains : minuscules pour les accords mineurs.
+function chiffreSuite(i) {
+  const [d, q0, alt = 0] = progression().a[i], q = suiteDe(C.ton)[i].q, t = M.QUALITES[q].i, x = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'][d];
+  return (alt > 0 ? '♯' : alt < 0 ? '♭' : '') + (t.includes(3) ? x.toLowerCase() : x) + (t.includes(3) && t.includes(6) ? (q === 'm7b5' ? 'ø' : '°') : t.includes(4) && t.includes(8) ? '+' : t.length === 5 ? '9' : t.length === 4 && q0 !== undefined ? '7' : '');
+}
+const couleurSuite = i => { const [d, , alt] = progression().a[i]; return alt ? BLEU : FONCTIONS[d] || BLEU; };
+const notesCommunes = (a, b) => a.notes.filter(n => b.notes.some(m => m.pc === n.pc)).map(n => n.nom);
+function lien(a, b) { const l = notesCommunes(a, b); return a.nom === b.nom ? '' : l.length ? `De ${a.nom} à ${b.nom}, <b>${l.join(' et ')} ${l.length > 1 ? 'restent' : 'reste'} en place</b>.` : `De ${a.nom} à ${b.nom}, aucune note commune : va à la touche la plus proche.`; }
+// Cercle coloré : roles et mineurs associent une case à [couleur, petit texte, couleur du texte, nom].
+function cercleRoles(roles, mineurs, centre, sous, action) {
+  const pt = (r, a) => [172 + r * Math.sin(a), 172 - r * Math.cos(a)].map(v => +v.toFixed(1)), part = (i, r1, r2) => { const a = (i - .5) * Math.PI / 6, b = (i + .5) * Math.PI / 6; return `M${pt(r1, a)}A${r1} ${r1} 0 0 1 ${pt(r1, b)}L${pt(r2, b)}A${r2} ${r2} 0 0 0 ${pt(r2, a)}Z`; };
+  return `<svg class="cercle roles" viewBox="0 0 344 344" role="group" aria-label="Cercle des quintes : ${h(centre)}">${M.TONS.map(t => {
+    const a = t.i * Math.PI / 6, [x, y] = pt(138, a), [u, v] = pt(88, a), r = roles[t.i], q = mineurs[t.i], enc = r?.[2] || '#141216';
+    return `<g${r?.[4] !== undefined ? ` role="button" tabindex="0" data-a="${action}" data-v="${r[4]}" aria-label="${h(r[3] || t.nom)}, ${h(r[1])}"` : ''}><path d="${part(t.i, 168, 112)}" fill="${r ? r[0] : '#fff'}" stroke="#141216" stroke-width="2.500"/><text x="${x}" y="${r ? y - 5 : y}" font-size="${(r?.[3] || '').length > 4 ? 15 : 21}" font-weight="850" fill="${enc}">${h(r?.[3] || t.nom)}</text>${r ? `<text x="${x}" y="${y + 14}" font-size="${r[1].length > 7 ? 11 : 12.5}" font-weight="800" fill="${enc}">${h(r[1])}</text>` : ''}</g><path d="${part(t.i, 112, 62)}" fill="${q ? q[0] : '#EFE3FF'}" stroke="#141216" stroke-width="2.500"/><text x="${u}" y="${q ? v - 5 : v}" font-size="13" font-weight="700" fill="#141216">${M.degre(t, 5).nom}m</text>${q ? `<text x="${u}" y="${v + 10}" font-size="12.500" font-weight="800" fill="#141216">${h(q[1])}</text>` : ''}`; }).join('')}<circle cx="172" cy="172" r="60" fill="#141216"/><text x="172" y="162" font-size="27" font-weight="900" fill="#fff">${h(centre)}</text><text x="172" y="188" font-size="12.500" font-weight="650" fill="#D3FF3D">${h(sous)}</text></svg>`;
+}
+const gammeSuite = () => { const p = progression(); return p.id === 'blues' ? 'blues' : p.id === 'mineur' ? 'mineureH' : 'majeure'; };
+const titreSuite = () => `${progression().n.replace(' mineur', '')} en ${M.TONS[C.ton].nom}${progression().id === 'mineur' ? ' mineur' : ''}`;
+// Exercice d'un cours : la même suite, vue sur le cercle, dans la gamme ou avec ses accords.
+function zoneExo() {
+  const l = jeuSuite(C.ton), n = l.length, i = Math.min(C.i, n - 1), x = l[i], suiv = l[(i + 1) % n], ton = M.TONS[C.ton], place = a => a.notes[0].pc * 7 % 12, uniques = l.filter((y, k) => l.findIndex(z => z.a.nom === y.a.nom) === k), ici = Metro.etat.joue && C.actif;
+  const puces = `<div class="pas-x${l.some(y => y.a.nom.length > 5) ? n === 4 ? ' large quatre-x' : ' large' : n > 4 ? ' long' : ''}">${l.map((y, k) => `<button data-a="xacc" data-v="${k}" aria-current="${k === i}" aria-label="${h(y.a.nom)}, ${chiffreSuite(k)}">${h(y.a.nom)}<small>${chiffreSuite(k)}</small></button>`).join('')}</div>`;
+  if (CO.exo.vue === 'cercle') {
+    const roles = {}; uniques.forEach(y => { const ks = l.map((z, k) => z.a.nom === y.a.nom ? k : -1).filter(k => k >= 0), actuel = y.a.nom === x.a.nom, c = couleurSuite(ks[0]); roles[place(y.a)] = [actuel ? '#141216' : c, `${ks.length > 3 ? '' : ks.map(k => k + 1).join(', ') + ' : '}${chiffreSuite(ks[0])}`, actuel ? c : '#141216', y.a.nom.length > 5 ? y.a.r?.nom || y.a.notes[0].nom : y.a.nom, ks[0]]; });
+    const gauche = place(x.a) === (place(suiv.a) + 1) % 12, meme = x.a.nom === suiv.a.nom;
+    return puces + `<div style="margin:12px 0">${cercleRoles(roles, {}, ton.nom, 'suis 1, 2, 3', 'xacc')}</div><div class="carte"><div class="l e" style="flex-wrap:nowrap"><h3 style="font-size:22px">${h(x.a.nom)}, accord ${chiffreSuite(i)}</h3><button class="b" data-a="xacc" data-v="${i}">Écouter</button></div>${clavierNomme(M.position(x.a, x.k), couleurSuite(i), x.a.notes[0].pc, 8)}${ici ? '' : avecVoix('x-txt', 'cette explication', `<p>${meme ? 'Le même accord continue.' : i === n - 1 ? 'Fin de la suite. Recommence sans arrêt.' : gauche ? `Il pousse vers <b>${h(suiv.a.nom)}</b>, son voisin de gauche sur le cercle.` : `Ensuite vient <b>${h(suiv.a.nom)}</b>.`} ${meme ? '' : lien(x.a, suiv.a)}</p>`)}</div>`;
+  }
+  if (CO.exo.vue === 'gamme') {
+    const id = gammeSuite(), g = M.gamme(ton, id), forts = new Set(x.a.notes.map(m => m.pc)), dehors = x.a.notes.filter(m => !g.some(z => z.midi % 12 === m.pc)).map(m => m.nom), pe = M.gamme(ton, id === 'majeure' ? 'pentaM' : 'pentam');
+    return puces + `<div class="carte" style="margin-top:12px"><div class="l e" style="flex-wrap:nowrap"><h3 style="font-size:20px">Gamme de ${ton.nom}, ${M.GAMMES[id].n.replace(/^./, c => c.toLowerCase())}</h3><button class="b" data-a="xgamme" data-v="${id}">Écouter</button></div>${clavierNomme(g, m => forts.has(m % 12) ? couleurSuite(i) : '#E4D2FF', ton.pc, 8, true)}${avecVoix('x-gam', 'cette explication', `<p><b>Sur ${h(x.a.nom)}, appuie-toi sur ${x.a.notes.map(m => h(m.nom)).join(', ')}.</b> Les autres notes de la gamme servent de passage.</p>${dehors.length ? `<p>${dehors.join(' et ')} ${dehors.length > 1 ? 'ne sont pas' : 'n’est pas'} dans la gamme : c’est la couleur de cet accord.</p>` : ''}`)}</div><div class="carte"><h3>À essayer sur cette suite</h3><p style="margin-top:4px">Pentatonique de ${ton.nom}${id === 'majeure' ? '' : ' mineure'} : <b>${pe.slice(0, 5).map(m => m.nom).join(', ')}</b>. Joue 3 notes par accord, main droite.</p><button class="b c" style="margin-top:10px" data-a="xgamme" data-v="${id === 'majeure' ? 'pentaM' : 'pentam'}">Écouter la pentatonique</button></div>`;
+  }
+  return `${seg('pos', [[0, 'Fondam.'], [1, '1er renv.'], [2, '2e renv.'], ['doux', 'Doux']], C.pos, 'Position')}${uniques.map(y => { const k = l.indexOf(y); return `<div class="carte ligne-x${y.a.nom === x.a.nom ? ' ici' : ''}"><div><b${y.a.nom.length > 5 ? ' style="font-size:17px"' : ''}>${h(y.a.nom)}</b><i style="background:${couleurSuite(k)}">${chiffreSuite(k)}</i></div>${clavierNomme(M.position(y.a, y.k), couleurSuite(k), y.a.notes[0].pc, y.a.notes.length > 3 ? 8 : 7)}<button class="b r" data-a="xacc" data-v="${k}" aria-label="Écouter ${h(y.a.nom)}">♪</button></div>`; }).join('')}<div class="carte">${avecVoix('x-ast', 'l’astuce', `<p><b>Astuce.</b> ${uniques.slice(0, 4).map((y, k, t) => t[k + 1] ? lien(y.a, t[k + 1].a) : '').join(' ')}</p>`)}</div>`;
+}
+function vueExoCours() {
+  const id = CO.exo.id, fait = !!D.essais()[cleX(id, C.ton)]?.n, joue = Metro.etat.joue && C.actif;
+  return `<div class="l e"><button class="b c" data-a="xquitter">Retour au cours</button><b>${tonsFaits(id)} sur 12 tons</b></div><h1 style="font-size:30px;margin-top:16px;overflow-wrap:anywhere">${titreSuite()}</h1>
+  <div style="display:flex;margin:12px 0">${jauge(Math.round(100 * tonsFaits(id) / 12), 'Tons réussis')}</div>${seg('xvue', [['cercle', 'Cercle'], ['gamme', 'Gamme'], ['accords', 'Accords']], CO.exo.vue, 'Voir')}<div id="jeu" style="margin-top:10px">${zoneExo()}</div>
+  ${commandesSuite(joue)}<div class="deux"><button class="b c" data-a="xencore">Pas encore</button><button class="b v" data-a="xreussi">${fait ? 'Encore réussi, ton suivant' : 'Réussi, ton suivant'}</button></div>
+  <label class="champ">Choisir le ton<select id="x-ton">${options(TONS_ETUDE.map(t => [t, M.TONS[t].nom + (D.essais()[cleX(id, t)]?.n ? ', réussi' : '')]), C.ton)}</select></label>`;
+}
+const commandesSuite = joue => `<div class="deux"><button class="b" id="g-tout" data-a="gtout">${texteLecture('tout')}</button><button class="b v" data-a="jouer">${joue ? 'Arrêter le clic' : 'Jouer avec le clic'}</button></div><div class="tempo"><button class="b c" data-a="bpm" data-v="-4" aria-label="Plus lent">−</button><p><b id="bpm2">${Metro.r.bpm}</b> par minute</p><button class="b c" data-a="bpm" data-v="4" aria-label="Plus vite">+</button></div>`;
 function vueCours() {
   const livres = D.cours(), ac = D.acquis();
   if (!livres.length) return `<div class="carte" style="margin-top:14px"><h3>Tes cours sont dans ton dépôt privé</h3><p style="margin:8px 0 12px">Ils viennent de tes livres. Ils ne sont pas dans la version publique de l'appli.</p><ol class="regle"><li>Télécharge <b>Mes-donnees-privees.txt</b> depuis ton dépôt privé.</li><li>Touche <b>Restaurer</b>, puis choisis le fichier.</li></ol><div class="l" style="margin-top:12px"><a class="b v" href="${LIEN_PRIVE}" target="_blank" rel="noopener noreferrer">Ouvrir le fichier</a><button class="b" data-a="importer">Restaurer</button></div></div>`;
   const L = toutesLecons(), x = L.find(y => y.id === CO.lecon);
+  if (x && CO.exo) return vueExoCours();
   if (x) {
     const i = L.indexOf(x), fams = x.livre.id === 'cycle' && x.ch ? Cahier.F.filter(f => f.ch === x.ch) : [], lu = ac['lu-' + x.id];
-    return `<button class="b c" style="margin-top:14px" data-a="coursliste">Tous les cours</button><article class="carte cours" style="margin-top:12px"><p class="petit doux">${h(x.livre.t)}${x.p ? `, page ${x.p}` : ''}</p><h2 style="margin:4px 0 12px;font-size:26px">${h(x.t)}</h2>${riche(x.x)}
+    return `<button class="b c" style="margin-top:14px" data-a="coursliste">Tous les cours</button><article class="carte cours" style="margin-top:12px"><p class="petit doux">${h(x.livre.t)}${x.p ? `, page ${x.p}` : ''}</p><div class="l e" style="flex-wrap:nowrap;margin:4px 0 12px"><h2 style="margin:0;font-size:26px">${h(x.t)}</h2>${bVoix('cours-' + x.id, x.t)}</div><div data-texte="cours-${x.id}">${riche(x.x)}</div>
     <label class="choix" style="margin-top:14px"><input type="checkbox" data-c="acquis" data-v="lu-${x.id}" id="lu-${x.id}"${lu ? ' checked' : ''}>J'ai lu et compris</label>
-    ${fams.length ? `<h3 style="margin-top:14px">S'exercer</h3><div class="l" style="margin-top:8px">${fams.map(f => `<button class="b v" data-a="coursexo" data-v="${f.id}">${h(f.t)}</button>`).join('')}</div>` : ''}</article>
+    </article>${exercicesCours(x.id)}${fams.length ? `<div class="carte" style="margin-top:10px"><h3>Questions du cahier sur ce cours</h3><div class="l" style="margin-top:10px">${fams.map(f => `<button class="b c" data-a="coursexo" data-v="${f.id}">${h(f.t)}</button>`).join('')}</div></div>` : ''}
     <div class="l e" style="margin-top:12px">${i ? `<button class="b c" data-a="lecon" data-v="${L[i - 1].id}">Précédent</button>` : '<span></span>'}${i < L.length - 1 ? `<button class="b" data-a="lecon" data-v="${L[i + 1].id}">Suivant : ${h(L[i + 1].t)}</button>` : ''}</div>`;
   }
   const n = L.filter(y => ac['lu-' + y.id]).length, suite = L.find(y => !ac['lu-' + y.id]);
@@ -217,13 +307,13 @@ function vueGuide() {
   const x = etapeW(), m = MAINS[x.m];
   return `<div class="l e"><p style="font-weight:700">Étape ${W.i + 1} sur ${W.etapes.length}</p><button class="b c" data-a="quitterguide">Quitter</button></div>
   <div class="mains" aria-label="${m.join(', ')}"><span class="${x.m.includes('G') ? 'on' : ''}">${m[0]}</span><span class="${x.m.includes('D') || x.m === 'T' ? 'on' : ''}">${m[1]}</span></div>
-  <h1 style="margin-top:20px">${h(x.t)}</h1><p style="font-size:19px;margin-top:10px">${h(x.d)}</p>${Methode.accordsDuPassage(c.notes, p).length ? `<p style="font-size:26px;font-weight:850;margin-top:12px">${Methode.accordsDuPassage(c.notes, p).map(a => h(M.transposer(a, 0, false))).join('&ensp;')}</p>` : ''}
+  <h1 style="margin-top:20px">${h(x.t)}</h1><div style="font-size:19px;margin-top:10px">${avecVoix('pas-' + W.i, 'la consigne', `<p>${h(x.d)}</p>`)}</div>${Methode.accordsDuPassage(c.notes, p).length ? `<p style="font-size:26px;font-weight:850;margin-top:12px">${Methode.accordsDuPassage(c.notes, p).map(a => h(M.transposer(a, 0, false))).join('&ensp;')}</p>` : ''}
   <div class="bpm" id="w-temps" style="margin:22px 0 16px">${mmss(resteW())}</div>
   <div class="l"><button class="b" style="flex:1;min-height:60px;font-size:18px" data-a="wpause">${W.marche ? 'Pause' : W.reste < x.s ? 'Reprendre' : 'Commencer'}</button><button class="b c" style="flex:1;min-height:60px" data-a="wsuite">Étape suivante</button></div>
   ${x.bpm ? `<button class="b v" style="width:100%;margin-top:10px" data-a="wmetro">${Metro.etat.joue ? 'Couper le métronome' : `Métronome à ${x.bpm}`}</button>` : ''}
   <p class="main" style="font-size:23px;line-height:1.15;margin-top:22px">Épaules basses. Poignet souple. Tu respires ?</p><p class="aide doux">Douleur, fourmis ou main engourdie : arrête. Si cela revient, vois un professionnel de santé.</p>`;
 }
-function posStep(i) { W.i = i; W.reste = etapeW().s; if (Metro.etat.joue) Metro.arreter(); if (W.marche) W.fin = Date.now() + W.reste * 1000; }
+function posStep(i) { direSeul('pas-' + i); W.i = i; W.reste = etapeW().s; if (Metro.etat.joue) Metro.arreter(); if (W.marche) W.fin = Date.now() + W.reste * 1000; }
 function etapeSuivante() { if (W.i + 1 < W.etapes.length) posStep(W.i + 1); else { W.marche = false; W.bilan = true; if (Metro.etat.joue) Metro.arreter(); } dessiner(true); }
 setInterval(() => { if (E.vue !== 'chants' || W.sous !== 'guide' || !W.marche) return; const r = resteW(), x = $('#w-temps'); if (x) x.textContent = mmss(r); if (r <= 0) { [76, 83].forEach((n, i) => Metro.note(n, Metro.maintenant + .05 + i * .2, 1.2, .3)); etapeSuivante(); } }, 250);
 // Écran allumé pendant la séance guidée, si le téléphone l'accepte.
@@ -253,7 +343,7 @@ function vueGestes() {
   return `<p style="margin:16px 0 14px">Teste un geste. S'il passe, il est acquis : inutile de le répéter chaque jour.</p>
   <div class="carte"><h2 style="margin:0;font-size:25px">${g.t}</h2><p style="margin:6px 0 12px"><b>Sert à :</b> ${g.sert.replace(/^./, c => c.toLowerCase())}</p>${seg('gmain', [['G', 'Main gauche'], ['D', 'Main droite']], W.main, 'Main')}
   ${clavier([...touches.values()], '#D3FF3D', W.main === 'D' ? 60 : 36, W.main === 'D' ? 79 : 60)}<p class="petit doux" style="margin-top:4px">Le chiffre est le doigt. Pouce = 1. ${W.main === 'D' ? 'Départ : do du milieu.' : 'À gauche du do du milieu.'}</p>
-  <p style="margin-top:10px">Ordre des doigts : <b>${g.mo[W.main].map(f => f.map(x => x[1]).join('+')).join(' · ')}</b></p><p style="margin-top:8px">${g.fais}</p>
+  <p style="margin-top:10px">Ordre des doigts : <b>${g.mo[W.main].map(f => f.map(x => x[1]).join('+')).join(' · ')}</b></p><div style="margin-top:8px">${avecVoix('geste-' + g.id, 'le geste', `<p>${g.fais}</p>`)}</div>
   <div class="l" style="margin-top:14px"><button class="b c r" style="background:var(--clair)" data-a="gbpm" data-v="-4" aria-label="Plus lent">−</button><b style="font-size:26px;min-width:56px;text-align:center" id="g-bpm">${W.bpm}</b><button class="b c r" style="background:var(--clair)" data-a="gbpm" data-v="4" aria-label="Plus vite">+</button><button class="b" data-a="gecoute">Écouter</button><button class="b v" data-a="gmetro">${Metro.etat.joue ? 'Arrêter' : 'Métronome'}</button></div>
   <p style="margin-top:14px"><b>Test.</b> Joue-le 4 fois, pause, encore 4 fois. ${g.sous} frappes par clic. Joue doucement.</p>
   <div class="seg" style="margin-top:10px"><button data-a="gavis" data-v="rate" style="background:var(--rose)">Raté</button><button data-a="gavis" data-v="tendu" style="background:var(--orange)">Tendu</button><button data-a="gavis" data-v="facile" style="background:var(--citron)">Facile</button></div>
@@ -266,8 +356,8 @@ function ecouterGeste() { const g = leGeste(), pas = 60 / W.bpm / g.sous, mo = g
 /* Méthode */
 const regleSemaine = () => { const r = D.reglages(); return Methode.REGLES[(r.semestre * 26 + r.semaine) % Methode.REGLES.length]; };
 function vueMethode() {
-  return `<p style="margin:16px 0 6px">12 règles pour que ton heure compte. Une règle par semaine suffit.</p>${Methode.REGLES.map((r, i) => `<details style="--c:#fff"${r === regleSemaine() ? ' open' : ''}><summary>${i + 1}. ${r[0]}</summary><div><p>${r[1]}</p><p style="margin-top:8px"><b>Au culte.</b> ${r[2]}</p><p class="petit doux" style="margin-top:8px">Livre, page ${r[3]}</p></div></details>`).join('')}
-  <h2>Bien s'asseoir</h2><div class="carte"><ul class="regle" style="margin-top:0"><li>Assieds-toi sur la moitié avant du banc, dos droit.</li><li>Coudes à la hauteur des touches, ou un peu plus bas.</li><li>Main ronde pour les touches blanches, doigts plus allongés pour les noires.</li><li>Test : lève la main, laisse-la tomber sur une touche. Tu sens son poids ? Tu es détendu.</li></ul></div>
+  return `<p style="margin:16px 0 6px">12 règles pour que ton heure compte. Une règle par semaine suffit.</p>${Methode.REGLES.map((r, i) => `<details style="--c:#fff"${r === regleSemaine() ? ' open' : ''}><summary>${i + 1}. ${r[0]}</summary><div>${avecVoix('regle-' + i, r[0], `<p>${r[1]}</p><p style="margin-top:8px"><b>Au culte.</b> ${r[2]}</p>`)}<p class="petit doux" style="margin-top:8px">Livre, page ${r[3]}</p></div></details>`).join('')}
+  <h2>Bien s'asseoir</h2><div class="carte">${avecVoix('assis', 'bien s’asseoir', `<ul class="regle" style="margin-top:0"><li>Assieds-toi sur la moitié avant du banc, dos droit.</li><li>Coudes à la hauteur des touches, ou un peu plus bas.</li><li>Main ronde pour les touches blanches, doigts plus allongés pour les noires.</li><li>Test : lève la main, laisse-la tomber sur une touche. Tu sens son poids ? Tu es détendu.</li></ul>`)}</div>
   <p class="petit" style="margin-top:16px">D'après « Fondamentaux de la pratique du piano », Chuan C. Chang, 3e édition, traduction de Jean-Sébastien Lasne. Conseils réécrits et adaptés au culte.</p>`;
 }
 const SOUS = [['liste', 'Ma liste'], ['culte', 'Culte'], ['gestes', 'Gestes'], ['methode', 'Méthode']];
@@ -283,9 +373,21 @@ const quitterGuide = () => { W.marche = false; W.etapes = null; W.bilan = false;
 /* Cercle des quintes */
 const progression = () => M.PROGRESSIONS[C.prog], tonPour = m => (C.base + Math.floor(m / progression().a.length) * (C.change === 'quinte' ? 1 : C.change === 'demi' ? 7 : 0)) % 12;
 const suiteDe = t => M.suite(M.TONS[t], progression(), C.sept);
-function voix(t) {
-  let avant = null;
-  return suiteDe(t).map(a => { let k = C.pos === 'doux' ? 0 : Math.min(C.pos, a.notes.length - 1), p = M.position(a, k); if (C.pos === 'doux' && avant) ({ k, p } = M.plusProche(a, avant)); avant = p; return { a, k, p }; });
+// Suite longue avec peu d'accords, comme le blues : une bande de mesures, puis une carte par accord.
+const enBande = l => l.length > 8;
+// Un accord par mesure, avec sa position. cle désigne sa carte ; une position choisie sur la carte passe avant tout.
+function jeuSuite(t) {
+  const l = suiteDe(t), bande = enBande(l); let avant = null;
+  return l.map((a, i) => {
+    const cle = 'p' + (bande ? l.findIndex(b => b.nom === a.nom) : i), choisi = C.gi[cle]; let k = choisi ?? (C.pos === 'doux' ? 0 : C.pos); k = Math.min(k, a.notes.length - 1); let p = M.position(a, k);
+    if (choisi === undefined && C.pos === 'doux' && avant) ({ k, p } = M.plusProche(a, avant)); avant = p; return { a, k, p, cle };
+  });
+}
+function zoneSuite() {
+  const l = jeuSuite(C.ton), bande = enBande(l), joue = Metro.etat.joue && C.actif, i = Math.min(C.i, l.length - 1), cartes = l.filter((x, k) => l.findIndex(y => y.cle === x.cle) === k), ouvert = C.ga[0] === 'p' ? cartes.findIndex(x => x.cle === C.ga) : -1;
+  const cases = cartes.map(x => carteAccord(x.a, x.cle, joue && l[i].cle === x.cle)); if (ouvert >= 0) cases.splice(Math.min(ouvert - ouvert % 2 + 2, cases.length), 0, detailAccord(cartes[ouvert].a, C.ga));
+  const suiv = l[(i + 1) % l.length], note = lien(l[i].a, suiv.a);
+  return `${bande ? `<div class="bande" role="group" aria-label="Mesures">${l.map((x, k) => `<button data-a="xacc" data-v="${k}" data-mes="${k}" class="${joue && k === i ? 'joue' : ''}" style="background:${couleurSuite(k)}" aria-label="Mesure ${k + 1}, ${h(x.a.nom)}">${h(x.a.nom)}<small>${k + 1}</small></button>`).join('')}</div><p style="font-weight:650;margin:12px 0 8px">${cartes.length} accords à savoir pour toute la suite</p>` : ''}<div class="gca">${cases.join('')}</div>${C.pos === 'doux' && note ? `<div class="carte" style="margin-top:8px"><p><b>Doux.</b> ${note} Tes doigts bougent peu.</p></div>` : ''}`;
 }
 function clavier(notes, couleur = '#D3FF3D', de = 53, fin = 79) {
   const act = new Map(notes.map(n => [n.midi, n])), noire = m => [1, 3, 6, 8, 10].includes(m % 12); let x = 0, w = '', b = '';
@@ -307,42 +409,53 @@ function dessinCercle() {
 const AUTRES = { Ut: [0, 'Piano, voix, guitare'], Sib: [2, 'Trompette, clarinette, sax ténor (si♭)'], Mib: [9, 'Sax alto (mi♭)'], Fa: [7, 'Cor (fa)'] };
 const DOIGTS = [['1‑3‑5', '5‑3‑1'], ['1‑2‑5', '5‑3‑1'], ['1‑3‑5', '5‑2‑1']];
 function zoneJeu() {
-  if (C.onglet === 'accords') { const V = voix(C.ton), v = V[Math.min(C.i, V.length - 1)];
-    return `<div class="suite">${V.map((x, i) => `<button data-a="accord" data-v="${i}" aria-current="${i === C.i}">${h(x.a.nom)}</button>`).join('')}</div>${clavier(v.p)}
-    <p style="margin-top:8px"><b>${h(v.a.nom)}</b>, ${v.a.qualite} : ${h(v.p.map(n => n.nom).join(', '))}. ${['Position fondamentale', '1er renversement', '2e renversement', '3e renversement'][v.k]}. Main gauche : ${h(v.a.notes[0].nom)}.${v.p.length === 3 ? ` Doigts : droite ${DOIGTS[v.k][0]}, gauche ${DOIGTS[v.k][1]}.` : ''}</p>`; }
+  if (enSuite()) return CO.exo && C.onglet === 'cours' ? zoneExo() : zoneSuite();
   if (C.onglet === 'gammes') { const g = M.gamme(M.TONS[C.ton], C.gamme); const mains = ['D', 'G'].map(m => Methode.doigts(M.TONS[C.ton].pc, C.gamme, m)), d = C.doigts === 'notes' ? null : mains[C.doigts === 'D' ? 0 : 1];
     return clavier(g.map((n, i) => ({ ...n, fort: i === C.n, doigt: d?.[i] }))) + `${mains[0] ? `<div style="margin-top:10px">${seg('doigts', [['notes', 'Notes'], ['G', 'Doigts gauche'], ['D', 'Doigts droite']], C.doigts, 'Afficher')}</div>` : ''}<p style="margin-top:8px"><b>${M.TONS[C.ton].nom}</b> : ${h(g.map(n => n.nom).join(', '))}</p>${mains[0] ? `<p class="petit">En montant. Droite ${mains[0].join('‑')}. Gauche ${mains[1].join('‑')}. En descendant, lis à l'envers. Le dernier doigt change si tu t'arrêtes là : prends le plus proche.</p>` : ''}`; }
   return '';
 }
 // Tous les accords de la gamme choisie : une carte et son clavier par accord, le détail s'ouvre sous la rangée.
 const accordsVus = () => { const t = M.TONS[C.ton]; return { a: M.accordsGamme(t, C.gamme, C.g4), b: M.accompagner(t, C.gamme, C.g4) }; };
-const accordVu = cle => accordsVus()[cle[0]][+cle.slice(1)];
-// Un accord de 3 notes n'a pas de 3e renversement : la position choisie est ramenée à la dernière possible.
-const posVue = a => Math.min(C.gk, a.notes.length - 1);
-const sonnerAccord = (a, k = posVue(a)) => { Metro.audio(); M.position(a, k).forEach(n => Metro.note(n.midi, 0, 1.6, .17)); };
+const accordVu = cle => cle[0] === 'p' ? suiteDe(C.ton)[+cle.slice(1)] : accordsVus()[cle[0]][+cle.slice(1)];
+// Position d'une carte : la sienne si elle a été choisie, sinon celle de tous. Un accord de 3 notes n'a pas de 3e renversement.
+const posVue = (cle, a = accordVu(cle)) => cle[0] === 'p' ? jeuSuite(C.ton)[+cle.slice(1)].k : Math.min(C.gi[cle] ?? C.gk, a.notes.length - 1);
+const sonnerAccord = (a, k, p = M.position(a, k)) => { Metro.audio(); if (p.length < a.notes.length) Metro.note(36 + a.notes[0].pc, 0, 1.8, .24); p.forEach(n => Metro.note(n.midi, 0, 1.6, .17)); };
+const POSITIONS = ['Fondamentale', '1er renversement', '2e renversement', '3e renversement'], COURTES = ['Fondam.', '1er renv.', '2e renv.', '3e renv.'], MINI = ['Fond.', '1er', '2e', '3e'];
+// Accord de 5 notes : la main gauche garde la basse, la main droite a 4 positions.
+const nomPosition = (a, k) => a.notes.length < 5 ? POSITIONS[k] : k ? `Main droite, position ${k}` : 'Accord complet';
+const miniPosition = (a, k) => a.notes.length === 5 ? k ? 'D' + k : '5' : k || (a.notes.length < 4 && innerWidth >= 360) ? MINI[k] : 'F.';
 const COULEURS = [['majeur', '#D3FF3D'], ['mineur', '#B983FF'], ['autre', '#FF9F45']];
 const famille = a => { const i = M.QUALITES[a.q].i; return i.includes(7) && i.includes(4) ? 0 : i.includes(7) && i.includes(3) ? 1 : 2; };
-// Clavier de nb touches blanches. Le nom de chaque note est écrit sous sa touche, noire ou blanche.
-function clavierNomme(notes, couleur, de, nb, fond = []) {
-  const noire = m => [1, 3, 6, 8, 10].includes(m % 12), act = new Map(notes.map(n => [n.midi, n.nom])), large = nb * 23;
-  const teinte = m => act.has(m) ? couleur : fond.includes(m % 12) ? (noire(m) ? '#5C4A7A' : '#E9DBFF') : noire(m) ? '#141216' : '#fff';
-  let blanches = '', noires = '', noms = '';
-  for (let m = noire(de) ? de - 1 : de, x = 0; x < large; m++) {
-    if (act.has(m)) noms += `<text x="${noire(m) ? x : x + 11.5}" y="87">${h(act.get(m))}</text>`;
-    if (noire(m)) noires += `<rect x="${x - 7}" y="1" width="14" height="43" rx="2" fill="${teinte(m)}" stroke="#141216" stroke-width="1.5"/>`;
-    else { blanches += `<rect x="${x + .5}" y="1" width="22" height="70" rx="3" fill="${teinte(m)}" stroke="#141216"/>`; x += 23; }
+// Clavier de l'accord, à partir de sa note la plus grave. Le nom est écrit sous chaque touche, le point marque la fondamentale.
+// couleur : une couleur, ou une fonction de la touche. haut : le nom des touches noires passe au-dessus (gammes).
+function clavierNomme(notes, couleur, racine, mini = 7, haut = false) {
+  // Deux notes à un demi-ton : leurs noms se toucheraient, la touche noire porte alors le sien au-dessus.
+  if (notes.some(n => notes.some(m => m.midi === n.midi + 1))) haut = true;
+  const teinte = typeof couleur === 'function' ? couleur : () => couleur, tete = haut ? 15 : 0;
+  const noire = m => [1, 3, 6, 8, 10].includes(m % 12), act = new Map(notes.map(n => [n.midi, n.nom])), fin = Math.max(...act.keys()), bas = Math.min(...act.keys());
+  let blanches = '', noires = '', noms = '', points = '', x = 0;
+  for (let m = noire(bas) ? bas - 1 : bas; x < mini * 23 || m <= fin || noire(m - 1); m++) {
+    const f = act.has(m) ? teinte(m) : noire(m) ? '#141216' : '#fff', cx = noire(m) ? x : x + 11.5;
+    if (act.has(m)) noms += `<text x="${cx}" y="${haut && noire(m) ? -3 : 87}">${h(act.get(m))}</text>`;
+    if (act.has(m) && m % 12 === racine) points += `<circle cx="${cx}" cy="${noire(m) ? 35 : 60}" r="4"/>`;
+    if (noire(m)) noires += `<rect x="${x - 7}" y="1" width="14" height="43" rx="2" fill="${f}" stroke="#141216" stroke-width="1.5"/>`;
+    else { blanches += `<rect x="${x + .5}" y="1" width="22" height="70" rx="3" fill="${f}" stroke="#141216"/>`; x += 23; }
   }
-  return `<svg class="cn" viewBox="0 0 ${large} 91" aria-hidden="true">${blanches}${noires}${noms}</svg>`;
+  return `<svg class="cn" viewBox="0 ${-tete} ${x} ${91 + tete}" aria-hidden="true">${blanches}${noires}${points}${noms}</svg>`;
 }
-function carteAccord(a, cle) {
-  const p = M.position(a, 0), c = COULEURS[famille(a)][1];
-  return `<button class="ca" data-a="gaccord" data-v="${cle}" aria-expanded="${cle === C.ga}" aria-label="${h(a.nom)}, ${a.qualite}, degré ${a.chiffre} : ${h(p.map(n => n.nom).join(', '))}"><span><b${a.nom.length > 6 ? ` style="font-size:${a.nom.length > 8 ? 15 : 17}px"` : ''}>${h(a.nom)}</b><i style="background:${c}">${a.chiffre}</i></span>${clavierNomme(p, c, p[0].midi, a.notes.length > 3 ? 8 : 7)}</button>`;
+const teinteCle = (a, cle) => cle[0] === 'p' ? couleurSuite(+cle.slice(1)) : COULEURS[famille(a)][1];
+const dessinAccord = (a, k, cle) => clavierNomme(M.position(a, k), teinteCle(a, cle), a.notes[0].pc, a.notes.length > 3 ? 8 : 7);
+const nomsPosition = (a, k) => M.position(a, k).map(n => h(n.nom)).join(', ');
+function carteAccord(a, cle, joue = false) {
+  const k = posVue(cle, a), chiffre = cle[0] === 'p' ? chiffreSuite(+cle.slice(1)) : a.chiffre, taille = a.nom.length > 8 ? 15 : a.nom.length > 6 ? 17 : 20;
+  return `<div class="ca${cle === C.ga ? ' ouvert' : ''}${joue ? ' joue' : ''}" data-cle="${cle}"><button class="cb" data-a="gaccord" data-v="${cle}" aria-expanded="${cle === C.ga}" aria-label="${h(a.nom)}, ${a.qualite}, degré ${chiffre}, ${nomPosition(a, k).toLowerCase()} : ${nomsPosition(a, k)}"><span><b style="font-size:${taille}px">${h(a.nom)}</b><i style="background:${teinteCle(a, cle)}">${chiffre}</i></span>${dessinAccord(a, k, cle)}</button>
+    <div class="pt${a.notes.length === 5 ? ' cinq-p' : ''}" role="group" aria-label="Position de ${h(a.nom)}">${a.notes.map((_, i) => `<button data-a="gpos" data-v="${cle}-${i}" aria-pressed="${i === k}" aria-label="${h(a.nom)}, ${nomPosition(a, i).toLowerCase()}">${miniPosition(a, i)}</button>`).join('')}</div></div>`;
 }
 function detailAccord(a, cle) {
-  const k = posVue(a), p = M.position(a, k);
-  return `<div class="cd" role="region" aria-label="Détail de ${h(a.nom)}"><p><b class="gros">${h(a.nom)}</b> ${a.qualite}</p>${clavierNomme(p, COULEURS[famille(a)][1], 53, 16, M.gamme(M.TONS[C.ton], C.gamme).map(n => n.midi % 12))}
-    <p style="margin:6px 0 10px">Main droite, de gauche à droite : <b>${h(p.map(n => n.nom).join(', '))}</b>. En violet clair : les autres notes de la gamme.</p>${seg('gk', [[0, 'Fondam.'], [1, '1er renv.'], [2, '2e renv.'], ...(a.notes.length > 3 ? [[3, '3e']] : [])], k, 'Position')}
-    <div class="l" style="margin-top:8px"><button class="b" data-a="gson" data-v="${cle}">Réécouter</button><button class="b c" style="background:var(--clair)" data-a="gdico" data-v="${cle}">Fiche complète</button></div></div>`;
+  const n = a.notes.length;
+  return `<div class="cd" role="region" aria-label="Détail de ${h(a.nom)}"><p><b class="gros">${h(a.nom)}</b> ${a.qualite}, ses ${n} positions</p>
+    ${a.notes.map((_, k) => `<div class="tr" data-cle="${cle}-${k}"><div><b>${nomPosition(a, k)}</b><p>${nomsPosition(a, k)}</p><button data-a="gson" data-v="${cle}-${k}" aria-label="Écouter ${h(a.nom)}, ${nomPosition(a, k).toLowerCase()}">Écouter</button></div>${dessinAccord(a, k, cle)}</div>`).join('')}
+    <div class="l" style="margin-top:12px"><button class="b" id="g-suite" data-a="gsuite" data-v="${cle}">${texteLecture('suite', n)}</button><button class="b c" style="background:var(--clair)" data-a="gdico" data-v="${cle}">Fiche complète</button></div></div>`;
 }
 // Deux cartes par rangée : le détail suit la rangée de l'accord ouvert, donc aucune carte ne change de place.
 function grilleAccords(liste, p, fin = '') {
@@ -350,33 +463,45 @@ function grilleAccords(liste, p, fin = '') {
   if (n >= 0 && liste[n]) cases.splice(Math.min(n - n % 2 + 2, cases.length), 0, detailAccord(liste[n], C.ga));
   return `<div class="gca">${cases.join('')}</div>`;
 }
-// Minuterie de « Écouter les accords » : null quand rien ne joue.
+// Lecture à la suite : null quand rien ne joue, sinon { quoi: 'tout' ou 'suite', t: minuterie }.
 let lecture = null;
-const texteLecture = () => { const n = accordsVus().a.length; return lecture ? 'Arrêter' : `Écouter les ${n} accords`; };
-function finLecture() { clearTimeout(lecture); lecture = null; document.querySelectorAll('.ca.joue').forEach(e => e.classList.remove('joue')); const b = $('.ecoute'); if (b) b.textContent = texteLecture(); }
-function lireAccord(i) {
-  const a = accordsVus().a[i], e = $(`.ca[data-v=a${i}]`); document.querySelectorAll('.ca.joue').forEach(x => x.classList.remove('joue'));
-  if (!a || !e) return finLecture();
-  sonnerAccord(a, 0); e.classList.add('joue'); e.scrollIntoView({ block: 'nearest' }); lecture = setTimeout(() => lireAccord(i + 1), 1300);
+const texteLecture = (quoi, n) => lecture?.quoi === quoi ? 'Arrêter' : quoi === 'tout' ? enSuite() ? 'Écouter la suite' : `Écouter les ${n} accords` : `Écouter les ${n} à la suite`;
+const eteindre = () => document.querySelectorAll('.joue').forEach(e => e.classList.remove('joue'));
+function majLecture() {
+  const t = $('#g-tout'), s = $('#g-suite'); if (t) t.textContent = texteLecture('tout', enSuite() ? 0 : accordsVus().a.length);
+  if (s) s.textContent = texteLecture('suite', accordVu(s.dataset.v).notes.length);
+}
+function finLecture() { if (lecture) clearTimeout(lecture.t); lecture = null; eteindre(); majLecture(); }
+// pas : liste de [accord, position, carte à allumer]. Une carte absente (écran quitté) arrête tout.
+function lire(quoi, pas) {
+  const memes = lecture?.quoi === quoi; finLecture(); if (memes) return;
+  if (LU.cle) Voix.arreter(); if (Metro.etat.joue && C.actif) { Metro.arreter(); dessiner(); }
+  const jouer = i => {
+    eteindre(); const x = pas[i], e = x && (x[4] ? $('#jeu') : $(`[data-cle="${x[2]}"]`)); if (!e) return finLecture();
+    sonnerAccord(x[0], x[1], x[3]); if (x[4]) { C.i = i; e.innerHTML = zoneJeu(); } else { e.classList.add('joue'); $(`[data-mes="${i}"]`)?.classList.add('joue'); e.scrollIntoView({ block: 'nearest' }); } lecture = { quoi, t: setTimeout(() => jouer(i + 1), 1300) };
+  };
+  jouer(0); majLecture();
 }
 function vueAccordsGamme() {
   const { a, b } = accordsVus(), t = M.TONS[C.ton].nom, vus = [...new Set([...a, ...b].map(famille))].sort();
   return `<h2>Les accords de cette gamme</h2><p style="margin:-4px 0 10px"><b>${t}, ${M.GAMMES[C.gamme].n.replace(/^./, c => c.toLowerCase())}.</b> Touche un accord pour l'entendre.</p>
   ${seg('g4', [[0, '3 notes'], [1, '4 notes']], C.g4 ? 1 : 0, 'Nombre de notes')}<p class="lg">${vus.map(f => `<span><i style="background:${COULEURS[f][1]}"></i>${COULEURS[f][0]}</span>`).join('')}</p>
-  ${a.length ? grilleAccords(a, 'a', a.length > 1 ? `<button class="ecoute${a.length % 2 ? '' : ' large'}" data-a="gtout">${texteLecture()}</button>` : '') : '<p class="carte">Aucun accord de 4 notes ne tient dans cette gamme.</p>'}
+  ${a.length ? `${seg('gk', COURTES.slice(0, C.g4 ? 4 : 3).map((t, i) => [i, t]), Object.keys(C.gi).length ? -1 : C.gk, 'Position de tous les accords')}<p class="racine">Le point montre la fondamentale.</p>` : ''}
+  ${a.length ? grilleAccords(a, 'a', a.length > 1 ? `<button class="ecoute${a.length % 2 ? '' : ' large'}" id="g-tout" data-a="gtout">${texteLecture('tout', a.length)}</button>` : '') : '<p class="carte">Aucun accord de 4 notes ne tient dans cette gamme.</p>'}
   ${b.length ? `<h3 style="margin-top:20px">Accords pour l'accompagner</h3><p style="margin:4px 0 10px">Main gauche ou autre musicien : ces accords vont sous la gamme.</p>${grilleAccords(b, 'b')}` : ''}`;
 }
 function vueCercle() {
   const joue = Metro.etat.joue && C.actif, tete = `<h1>Cercle des quintes</h1><div style="margin-top:16px">${seg('onglet', [['cours', 'Cours'], ['cahier', 'Cahier'], ['dico', 'Accords'], ['accords', 'Suites'], ['gammes', 'Gammes'], ['ton', 'Ton'], ['oreille', 'Oreille']], C.onglet, 'Travail').replace('class="seg"', 'class="onglets"')}</div>`;
-  if (C.onglet === 'cours') return tete + vueCours();
+  // Exercice en cours : l'écran entier, sans les onglets.
+  if (C.onglet === 'cours') return CO.exo ? vueCours() : tete + vueCours();
   if (C.onglet === 'cahier') return K.mode === 'exo' ? vueExo() : tete + vueCahier();
-  if (C.onglet === 'dico') return X.file ? vueDefi() : tete + vueDico();
-  if (C.onglet === 'ton') return tete + vueTon();
+  if (C.onglet === 'dico') return X.file ? vueDefi() : X.page === 'apprendre' && X.app ? vueApprendre() : tete + vueDico();
+  if (C.onglet === 'ton') return T.mode ? vueTon() : tete + vueTon();
   if (C.onglet === 'oreille') return tete + `<div class="carte" style="margin-top:14px"><h3>Quel accord entends-tu ?</h3><p class="doux" style="margin:4px 0 14px">Joue d'abord dans ta tête, puis réponds.</p><button class="b v" data-a="ecouter">${C.ecoute && !C.ecoute.rep ? 'Réécouter' : 'Écouter un accord'}</button>
     ${C.ecoute ? `<div style="margin-top:14px">${seg('repondre', [['M', 'Majeur'], ['m', 'Mineur'], ['7', 'Septième']], C.ecoute.rep, 'Réponse')}</div>` : ''}${C.ecoute?.rep ? `<p role="status" style="margin-top:12px"><b>${C.ecoute.rep === C.ecoute.acc.q ? 'Juste' : 'Pas encore'}</b> : c'était ${h(C.ecoute.acc.nom)}, ${C.ecoute.acc.qualite}. Joue-le sur ton piano.</p>${clavier(M.position(C.ecoute.acc, 0))}` : ''}</div><p style="margin-top:14px;font-weight:650">${C.bon} juste${C.bon > 1 ? 's' : ''} sur ${C.total}. But : 8 sur 10.</p>`;
   const ac = D.acquis(), nb = Object.keys(ac).filter(k => k.startsWith('ton')).length, l3 = suiteDe(C.ton).some(a => a.notes.length > 3);
-  return tete + dessinCercle() + (C.onglet === 'accords' ? `<label class="champ">Progression<select id="s-prog">${options(M.PROGRESSIONS.map((p, i) => [i, p.n + ' : ' + p.u]), C.prog)}</select></label><div style="margin:10px 0">${seg('pos', [[0, 'Fondam.'], [1, '1er renv.'], [2, '2e renv.'], ...(l3 ? [[3, '3e']] : []), ['doux', 'Doux']], C.pos, 'Position')}</div>` : `<label class="champ">Gamme<select id="s-gamme">${options(Object.entries(M.GAMMES).map(([k, g]) => [k, g.n]), C.gamme)}</select></label><div style="height:12px"></div>`)
-  + `<div id="jeu">${zoneJeu()}</div><div class="l" style="margin-top:14px"><button class="b" style="flex:1;min-height:56px;font-size:18px" data-a="jouer">${joue ? 'Arrêter' : 'Jouer avec le métronome'}</button><button class="b c r" data-a="bpm" data-v="-4" aria-label="Plus lent">−</button><b style="min-width:44px;text-align:center;font-size:20px" id="bpm2">${Metro.r.bpm}</b><button class="b c r" data-a="bpm" data-v="4" aria-label="Plus vite">+</button></div>
+  return tete + dessinCercle() + (C.onglet === 'accords' ? `<h2 style="margin:16px 0 -4px;font-size:26px">Suite en ${M.TONS[C.ton].nom}</h2><label class="champ">Progression<select id="s-prog">${options(M.PROGRESSIONS.map((p, i) => [i, p.n + ' : ' + p.u]), C.prog)}</select></label><div style="margin:10px 0">${seg('pos', l3 ? [[0, 'Fond.'], [1, '1er'], [2, '2e'], [3, '3e'], ['doux', 'Doux']] : [[0, 'Fondam.'], [1, '1er renv.'], [2, '2e renv.'], ['doux', 'Doux']], Object.keys(C.gi).length ? -1 : C.pos, 'Position de tous les accords')}</div>` : `<label class="champ">Gamme<select id="s-gamme">${options(Object.entries(M.GAMMES).map(([k, g]) => [k, g.n]), C.gamme)}</select></label><div style="height:12px"></div>`)
+  + `<div id="jeu">${zoneJeu()}</div>${C.onglet === 'accords' ? commandesSuite(joue) : `<div class="l" style="margin-top:14px"><button class="b" style="flex:1;min-height:56px;font-size:18px" data-a="jouer">${joue ? 'Arrêter' : 'Jouer avec le métronome'}</button><button class="b c r" data-a="bpm" data-v="-4" aria-label="Plus lent">−</button><b style="min-width:44px;text-align:center;font-size:20px" id="bpm2">${Metro.r.bpm}</b><button class="b c r" data-a="bpm" data-v="4" aria-label="Plus vite">+</button></div>`}
   <div class="carte" style="margin-top:14px">${C.onglet === 'accords' ? `<label class="champ" style="margin-top:0">Après chaque tour<select id="s-change">${options([['0', 'Rester dans le ton'], ['quinte', 'Passer à la quinte suivante'], ['demi', 'Monter d’un demi-ton']], C.change)}</select></label><label class="champ">Façon de jouer<select id="s-jeu">${options([['tenu', 'Accord tenu, cantique'], ['noires', 'Accord sur chaque temps, gospel'], ['reggae', 'Accord à contretemps, reggae']], C.jeu)}</select></label><label class="choix" style="margin-top:8px"><input type="checkbox" data-c="sept" id="x-sept"${C.sept ? ' checked' : ''}>Accords de septième</label>` : ''}<label class="choix"><input type="checkbox" data-c="son" id="x-son"${C.son ? ' checked' : ''}>Entendre le piano modèle</label></div>
   ${C.onglet === 'gammes' ? vueAccordsGamme() : ''}<h2>${M.TONS[C.ton].nom} : ce que je sais</h2><div class="carte">${['Position fondamentale', '1er renversement', '2e renversement', 'Gamme majeure', 'Pentatonique'].map((t, k) => `<label class="choix"><input type="checkbox" data-c="acquis" data-v="ton${C.ton}-${k}" id="ton${C.ton}-${k}"${ac[`ton${C.ton}-${k}`] ? ' checked' : ''}>${t}</label>`).join('')}</div><p style="margin-top:10px;font-weight:650">${nb} acquis sur 60 dans les 12 tons</p>`;
 }
@@ -384,8 +509,8 @@ Metro.sur('mesure', ({ t, mesure, duree }) => {
   if (!C.actif) return;
   const bat = 60 / Metro.r.bpm, T = Metro.r.temps;
   if (C.onglet === 'gammes') { const g = M.gamme(M.TONS[C.ton], C.gamme), s = [...g, ...g.slice(1, -1).reverse()]; if (C.son) for (let b = 0; b < T; b++) Metro.note(s[(mesure * T + b) % s.length].midi, t + b * bat, bat * 1.1); return; }
-  if (!C.son || C.onglet !== 'accords') return;
-  const V = voix(tonPour(mesure)), v = V[mesure % V.length], basse = 36 + v.a.notes[0].pc + (v.a.notes[0].pc < 5 ? 12 : 0), acc = (x, d, vol) => v.p.forEach(n => Metro.note(n.midi, x, d, vol));
+  if (!C.son || !enSuite()) return;
+  const V = jeuSuite(tonPour(mesure)), v = V[mesure % V.length], basse = 36 + v.a.notes[0].pc + (v.a.notes[0].pc < 5 ? 12 : 0), acc = (x, d, vol) => v.p.forEach(n => Metro.note(n.midi, x, d, vol));
   Metro.note(basse, t, Math.min(duree, 3), .26);
   if (C.jeu === 'tenu') acc(t, Math.min(duree * 1.02, 4), .15); else for (let b = 0; b < T; b++) acc(t + (b + (C.jeu === 'reggae' ? .5 : 0)) * bat, C.jeu === 'reggae' ? .16 : bat * .9, .15);
 });
@@ -393,7 +518,7 @@ Metro.sur('temps', e => {
   E.depuis = E.depuis || Date.now(); if (Date.now() - E.depuis > 6e5) { E.depuis = Date.now(); dire('10 minutes de métronome. Coupe-le et garde le rythme seul.'); }
   if (C.actif && !e.decompte && E.vue === 'cercle') {
     if (C.onglet === 'gammes') { const L = 2 * M.gamme(M.TONS[C.ton], C.gamme).length - 2, k = (e.mesure * Metro.r.temps + e.temps) % L; C.n = Math.min(k, L - k); $('#jeu').innerHTML = zoneJeu(); }
-    else if (e.temps === 0 && C.onglet === 'accords') { const t = tonPour(e.mesure), autre = t !== C.ton; C.ton = t; C.i = e.mesure % progression().a.length; if (autre) dessiner(); else $('#jeu').innerHTML = zoneJeu(); }
+    else if (e.temps === 0 && enSuite()) { const t = tonPour(e.mesure), autre = t !== C.ton; C.ton = t; C.i = e.mesure % progression().a.length; if (autre) dessiner(); else $('#jeu').innerHTML = zoneJeu(); }
   }
   if (E.vue === 'metronome') document.querySelectorAll('.temps button').forEach((b, i) => b.classList.toggle('bat', i === e.temps && !e.muet));
   const info = $('#info'); if (info) info.textContent = e.decompte ? 'Prépare-toi : ' + (e.temps + 1) : e.muet ? 'Silence : garde le rythme' : 'Mesure ' + (e.mesure + 1);
@@ -417,7 +542,7 @@ function poser() { const [cle, varie, repris] = K.file[K.i]; K.x = Cahier.poser(
 const etatExo = e => { const x = D.exos()[e.cle]; return !x ? '' : x.n >= 2 ? 'su' : 'moyen'; };
 function vueCahier() {
   const ex = D.exos(), n = Cahier.TOUS.filter(e => ex[e.cle]).length, su = Cahier.TOUS.filter(e => etatExo(e) === 'su').length, dus = Object.entries(ex).filter(([k, v]) => Cahier.PAR[k] && v.r <= D.jour()).length;
-  if (K.mode === 'famille') { const f = Cahier.F.find(x => x.id === K.fam), l = Cahier.TOUS.filter(e => e.f === f); return `<button class="b c" style="margin-top:14px" data-a="kretour">Tous les chapitres</button><div class="carte" style="margin-top:12px"><h2 style="margin:0;font-size:25px">${f.t}</h2><p style="margin-top:10px">${(([a, ...b]) => `<b>${a}</b>${b.length ? ' ' + b.join(' ') : ''}`)(f.lecon.split(/(?<=\.) /))}</p><p class="aupiano"><b>Au piano.</b> ${f.geste}</p>${toutesLecons().some(x => x.livre.id === 'cycle' && x.ch === f.ch) ? `<button class="b c" style="background:var(--clair);margin-top:10px" data-a="lecon" data-v="${toutesLecons().find(x => x.livre.id === 'cycle' && x.ch === f.ch).id}">Lire le cours du chapitre ${f.ch}</button>` : ''}<p class="petit doux" style="margin-top:10px">Tome ${f.tome}, chapitre ${f.ch}</p><div class="nums">${l.map(e => `<button class="${etatExo(e)}" data-a="exo" data-v="${e.cle}" aria-label="Exercice ${e.num}${etatExo(e) === 'su' ? ', su' : ''}">${e.num.replace('maj', '').replace('nat', '').replace('harm', '').replace('mel', '')}</button>`).join('')}</div><button class="b" style="margin-top:14px" data-a="variante">Un autre ton, au hasard</button></div>`; }
+  if (K.mode === 'famille') { const f = Cahier.F.find(x => x.id === K.fam), l = Cahier.TOUS.filter(e => e.f === f); return `<button class="b c" style="margin-top:14px" data-a="kretour">Tous les chapitres</button><div class="carte" style="margin-top:12px"><h2 style="margin:0;font-size:25px">${f.t}</h2><div data-texte="fam">${avecVoix('fam-l', 'la leçon', `<p>${(([a, ...b]) => `<b>${a}</b>${b.length ? ' ' + b.join(' ') : ''}`)(f.lecon.split(/(?<=\.) /))}</p>`)}<div class="aupiano">${avecVoix('fam-g', 'au piano', `<p><b>Au piano.</b> ${f.geste}</p>`)}</div></div>${Voix.dispo ? '<button class="b v" style="margin-top:10px" data-a="dire" data-v="fam">Écouter tout le chapitre</button>' : ''}${SUITES_COURS['c' + f.ch] ? '<button class="b" style="margin-top:10px" data-a="xchapitre" data-v="c' + f.ch + '">S’exercer avec le cercle</button>' : ''}${toutesLecons().some(x => x.livre.id === 'cycle' && x.ch === f.ch) ? `<button class="b c" style="background:var(--clair);margin-top:10px" data-a="lecon" data-v="${toutesLecons().find(x => x.livre.id === 'cycle' && x.ch === f.ch).id}">Lire le cours du chapitre ${f.ch}</button>` : ''}<p class="petit doux" style="margin-top:10px">Tome ${f.tome}, chapitre ${f.ch}</p><div class="nums">${l.map(e => `<button class="${etatExo(e)}" data-a="exo" data-v="${e.cle}" aria-label="Exercice ${e.num}${etatExo(e) === 'su' ? ', su' : ''}">${e.num.replace('maj', '').replace('nat', '').replace('harm', '').replace('mel', '')}</button>`).join('')}</div><button class="b" style="margin-top:14px" data-a="variante">Un autre ton, au hasard</button></div>`; }
   return `<div class="carte" style="margin-top:14px"><div class="nombre">${n} <span style="font-size:20px;font-weight:650">sur 211 exercices</span></div><div class="barre"><i style="width:${n / 2.11}%"></i></div><p style="margin:10px 0 14px">${su} bien sus. ${dus ? `<b>${dus}</b> à revoir aujourd'hui.` : 'Rien en retard.'}</p><button class="b" style="width:100%;min-height:56px;font-size:18px" data-a="serie">Lancer la série du jour</button><button class="b c" style="width:100%;background:var(--clair);margin-top:8px" data-a="onglet" data-v="dico">Puis : les accords</button></div>
   ${[1, 2, 3].map(t => `<h2>Tome ${t} : ${['premiers pas', 'plus loin', 'mineur et plus'][t - 1]}</h2>${Cahier.F.filter(f => f.tome === t).map(f => { const l = Cahier.TOUS.filter(e => e.f === f), k = l.filter(e => ex[e.cle]).length; return `<button class="chant" style="width:100%;grid-template-columns:minmax(0,1fr) auto;text-align:start" data-a="famille" data-v="${f.id}"><span><b>${f.t}</b><span class="petit doux">Chapitre ${f.ch}, semestre ${f.s + 1}</span></span><span style="font-weight:800">${k}/${l.length}</span></button>`; }).join('')}`).join('')}
   <p class="petit" style="margin-top:16px">Numéros et données d'après les cahiers « Outils visuels pour les musiciens » de Philip Jackson. Garde tes livres : chaque correction donne la page.</p>`;
@@ -434,9 +559,9 @@ function cercleExo(x) {
 function vueExo() {
   const x = K.x, f = x.f, fini = K.verdict !== null, j = x.joue, notes = j.accords ? j.accords[Math.min(K.a, j.accords.length - 1)] : j.melodie, reste = x.rep.length - K.choix.length;
   return `<div class="l e"><button class="b c" data-a="kretour">Quitter</button><b>${K.serie ? `${K.i + 1} sur ${K.file.length}` : 'Exercice ' + x.num}</b></div>
-  <h1 style="font-size:28px;margin-top:18px">${f.t}</h1><p style="margin-top:10px;font-size:18px;line-height:1.4">${h(x.q)}</p>${cercleExo(x)}
-  ${fini ? `<div class="carte" style="margin-top:14px" id="suite"><h2 style="margin:0" role="status">${K.verdict ? 'Juste' : 'Pas encore'}</h2><p style="margin-top:8px">${h(x.exp)}</p>${K.verdict ? '' : `<p style="margin-top:8px"><b>À retenir.</b> ${f.lecon}</p>`}
-    <p style="margin-top:12px"><b>Au piano.</b> ${f.geste}</p>${j.accords && j.accords.length > 1 ? `<div class="suite" style="margin-top:10px">${j.accords.map((a, i) => `<button style="${i === K.a ? '' : 'background:var(--clair)'}" data-a="kaccord" data-v="${i}" aria-current="${i === K.a}">${i + 1}</button>`).join('')}</div>` : ''}${clavier(notes)}<p class="petit" style="margin-top:6px">${h(notes.map(n => n.nom).join(', '))}</p>
+  <h1 style="font-size:28px;margin-top:18px">${f.t}</h1><div style="margin-top:10px;font-size:18px;line-height:1.4">${avecVoix('exo-q' + K.i, 'la question', `<p>${h(x.q)}</p>`)}</div>${cercleExo(x)}
+  ${fini ? `<div class="carte" style="margin-top:14px" id="suite">${avecVoix('exo-' + K.i, 'la correction', `<h2 style="margin:0" role="status">${K.verdict ? 'Juste' : 'Pas encore'}</h2><p style="margin-top:8px">${h(x.exp)}</p>${K.verdict ? '' : `<p style="margin-top:8px"><b>À retenir.</b> ${f.lecon}</p>`}<p style="margin-top:12px"><b>Au piano.</b> ${f.geste}</p>`)}
+    ${jaugeBut()}${j.accords && j.accords.length > 1 ? `<div class="suite" style="margin-top:10px">${j.accords.map((a, i) => `<button style="${i === K.a ? '' : 'background:var(--clair)'}" data-a="kaccord" data-v="${i}" aria-current="${i === K.a}">${i + 1}</button>`).join('')}</div>` : ''}${clavier(notes)}<p class="petit" style="margin-top:6px">${h(notes.map(n => n.nom).join(', '))}</p>
     <div class="l" style="margin-top:14px"><button class="b c" style="background:var(--clair)" data-a="kecoute">Écouter</button><button class="b pl" data-a="suivant">Joué, ${K.i + 1 < K.file.length ? 'suivant' : 'terminer'}</button></div><p class="petit doux" style="margin-top:12px">${x.varie ? 'Variante de l’exercice' : 'Exercice'} ${x.num}, tome ${f.tome}. PDF : page ${x.page}, réponse page ${x.reponse}.</p></div>`
     : `<div class="l" style="margin-top:14px"><button class="b" style="flex:1;min-height:56px;font-size:18px" data-a="valider"${reste ? ' disabled' : ''}>${reste ? `Encore ${reste}` : 'Valider'}</button><button class="b c" style="min-height:56px" data-a="effacer">Effacer</button></div>${x.montrer ? '' : `<label class="choix" style="margin-top:8px"><input type="checkbox" id="k-noms"${K.sansNoms ? ' checked' : ''}>Cacher les noms, plus difficile</label>`}`}`;
 }
@@ -451,26 +576,73 @@ function clavierJeu(de, a, etat, action = 'touche') {
     else { w += `<g ${att}><rect x="${x + .5}" y="0" width="23" height="150" rx="3" fill="${e ? e[0] : '#fff'}" stroke="#141216"/>${t ? `<text x="${x + 12}" y="138">${t}</text>` : ''}</g>`; x += 24; } }
   return `<svg class="clavier" viewBox="0 0 ${x} 151" role="group" aria-label="Clavier">${w}${b}</svg>`;
 }
+// Son de l'accord à apprendre : ensemble, puis note par note.
+function sonnerApp(court) { const { pc, q } = deux(X.app.l[X.app.i]), p = A.position(A.faire(pc, q), 0); Metro.audio(); const t = Metro.maintenant + .05; p.forEach((n, i) => { Metro.note(n.midi, t, 1.4, .17); if (!court) Metro.note(n.midi, t + 1.5 + i * .5, 1.1, .22); }); }
 const accordX = () => A.faire(X.pc, X.q);
 function sonner(arpege) { const acc = accordX(), p = A.position(acc, X.k); Metro.audio(); const t = Metro.maintenant + .03; const bas = X.basse !== '' ? +X.basse : A.cinq(X.q) && X.k ? X.pc : null; if (bas !== null) Metro.note(36 + bas, t, 2.2, .26); p.forEach((n, i) => Metro.note(n.midi, t + (arpege ? i * .32 : 0), 1.8, .17)); }
 const astuceHaut = (pc, q, k) => { const t = k ? A.haut(pc, q) : null; return t ? `<p><b>Astuce.</b> À droite, c'est ${h(t.nom)}. Avec ${A.faire(pc, q).r.nom} à gauche, tu entends ${h(A.faire(pc, q).nom)}.</p>` : ''; };
-const suGenre = q => { const ex = D.exos('dico'); let n = 0; for (let pc = 0; pc < 12; pc++) for (let k = 0; k < A.nbPos(q); k++) if (ex[A.cle(pc, q, k)]?.n >= 2) n++; return n; };
-function vueDico() {
-  const acc = accordX(), g = A.G[X.q], nb = A.nbPos(X.q), p = A.position(acc, X.k), ex = D.exos('dico'), vus = Object.keys(ex).length, sus = Object.values(ex).filter(x => x.n >= 2).length, j = D.jour(), dus = Object.values(ex).filter(x => x.r <= j).length, ch = X.retour && D.lire(X.retour), dt = A.doigts(X.q, X.k), jum = A.jumeaux(X.pc, X.q).slice(0, 4), b = X.basse === '' ? null : A.racine(+X.basse, 'M');
-  return `${ch && !ch.supprime ? `<button class="b c" style="margin-top:14px" data-a="retourchant">Retour à ${h(ch.titre)}</button>` : ''}
-  <div class="carte" style="margin-top:14px"><div class="nombre">${sus} <span style="font-size:20px;font-weight:650">positions sues sur ${A.TOUTES.length}</span></div><div class="barre"><i style="width:${sus / A.TOUTES.length * 100}%"></i></div><p style="margin:10px 0 14px">${vus} déjà vues. ${dus ? `<b>${dus}</b> à revoir aujourd'hui.` : 'Rien en retard.'}</p><button class="b" style="width:100%;min-height:56px;font-size:18px" data-a="defi">Lancer la série d'accords</button></div>
-  <h2>Dictionnaire</h2><div class="notes" role="group" aria-label="Fondamentale" style="margin-top:0">${Array.from({ length: 12 }, (_, i) => `<button data-a="dnote" data-v="${i}" aria-pressed="${X.pc === i}">${A.racine(i, X.q).nom}</button>`).join('')}</div>
-  <label class="champ" style="margin-top:10px">Genre<select id="d-genre">${A.GROUPES.map(G => `<optgroup label="${G}">${options(A.GENRES.filter(q => A.G[q].g === G).map(q => [q, (M.QUALITES[q].s.trim() ? M.QUALITES[q].s.trim() + ' : ' : '') + M.QUALITES[q].n]), X.q)}</optgroup>`).join('')}</select></label>
-  <div class="carte" style="margin-top:12px"><div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap"><span style="font-size:36px;font-weight:900;line-height:1.1">${h(acc.nom)}${b ? '/' + b.nom : ''}</span><span class="doux">${acc.qualite}</span></div>
-    <p style="margin-top:4px">${acc.notes.map(n => n.nom).join(', ')} <span class="doux">(${A.formule(X.q)})</span></p><p style="margin-top:4px"><b>Compte les touches.</b> ${acc.r.nom} ${A.pas(X.q).map(x => '+' + x).join(' ')}</p>
-    ${nb > 1 ? `<div style="margin-top:12px">${seg('dpos', Array.from({ length: nb }, (_, k) => [k, k ? A.cinq(X.q) ? 'Pos. ' + k : k + (k === 1 ? 'er' : 'e') + ' renv.' : 'Base']), X.k, 'Position')}</div>` : ''}
-    ${clavierJeu(53, 79, new Map(p.map(n => [n.midi, ['#D3FF3D', '']])), 'note')}<p style="margin-top:8px"><b>${A.nomPos(X.q, X.k)}</b>, de gauche à droite : ${p.map(n => n.nom).join(', ')}.${b ? ` Main gauche : ${b.nom}.` : A.cinq(X.q) && X.k ? ` Main gauche : ${acc.r.nom}.` : ''}</p>${astuceHaut(X.pc, X.q, X.k)}${dt ? `<p>Doigts : droite ${dt[0]}, gauche ${dt[1]}.</p>` : ''}
-    <div class="l" style="margin-top:12px"><button class="b" data-a="decoute">Écouter</button><button class="b c" style="background:var(--clair)" data-a="decoute" data-v="arpege">Note par note</button>${nb > 1 ? '<button class="b v" data-a="defiun">M’entraîner</button>' : ''}</div>
-    <label class="champ">Basse à la main gauche<select id="d-basse">${options([['', 'La fondamentale'], ...Array.from({ length: 12 }, (_, i) => [i, A.racine(i, 'M').nom])], X.basse)}</select></label>
-    <p style="margin-top:14px"><b>Où il sert.</b> ${g.u}</p><p style="margin-top:6px"><b>Sur les partitions.</b> ${A.ecritures(acc).map(h).join(', ')}</p>${jum.length ? `<p style="margin-top:6px"><b>Mêmes notes que</b> ${jum.map(x => h(x.nom)).join(', ')}.</p>` : ''}</div>
-  <h2>Mon avancement par genre</h2>${A.GROUPES.map(G => `<p style="font-weight:650;margin:14px 0 6px">${G}</p><div class="genres">${A.GENRES.filter(q => A.G[q].g === G).map(q => { const t = 12 * A.nbPos(q), n = A.nbPos(q) > 1 ? suGenre(q) : 0; return `<button data-a="dgenre" data-v="${q}" aria-pressed="${X.q === q}" aria-label="${M.QUALITES[q].n}">${h(M.QUALITES[q].s.trim() || 'majeur')}${n ? ` <span class="petit">${n}/${t}</span>` : ''}</button>`; }).join('')}</div>`).join('')}
+const FAMILLES = { Base: '#D3FF3D', 'Suspendus et ajoutés': '#FF9F45', 'Sixtes et septièmes': '#FF8CC3', 'Altérés': '#8FD3FF', 'Enrichis, 5 notes': '#fff' };
+// Un mot simple pour retenir le son de chaque genre.
+const HUMEUR = { M: 'joyeux', m: 'doux', d: 'tendu', aug: 'étrange', 5: 'solide', sus: 'attend', sus2: 'ouvert', add2: 'moderne', add4: 'serré', m2: 'riche', m4: 'flottant', 7: 'pousse', m7: 'chaud', maj7: 'rêveur', 6: 'vieux gospel', m6: 'jazz', '7sus': 'retient', mM7: 'mystère', m7b5: 'fragile', d7: 'suspense', '7b5': 'piquant', '7s5': 'brûlant', maj7b5: 'flou', maj75: 'lointain', ms5: 'monte', 9: 'gospel', m9: 'velours', maj9: 'large', 69: 'final jazz', m69: 'final sombre', m46: 'dense', '7b9': 'drame' };
+const NOM_COURT = { M: 'Majeur', m: 'Mineur', d: 'Diminué', aug: 'Aug.' }, nomCourt = q => NOM_COURT[q] || M.QUALITES[q].s.trim();
+// Rôle de chaque note dans l'accord, d'après sa distance à la fondamentale.
+const ROLES = [[1, 'Fondamentale', '#D3FF3D'], [3, 'Seconde', BLEU], [5, 'Tierce', '#FF9F45'], [6, 'Quarte', BLEU], [9, 'Quinte', '#B983FF'], [10, 'Sixte', '#FF8CC3'], [12, 'Septième', '#FF8CC3'], [99, 'Neuvième', BLEU]];
+const roleDe = (q, i) => { const d = M.QUALITES[q].i[i]; return q === 'd7' && d === 9 ? ROLES[6] : ROLES.find(r => d < r[0]); };
+const roleNote = (acc, q) => { const m = new Map(acc.notes.map((n, i) => [n.pc, roleDe(q, i)[2]])); return midi => m.get(midi % 12); };
+const grilleNotes = () => `<div class="notes douze" role="group" aria-label="Fondamentale">${Array.from({ length: 12 }, (_, i) => { const n = A.racine(i, X.q).nom; return `<button data-a="dnote" data-v="${i}" aria-pressed="${X.pc === i}" class="${/[♯♭]/.test(n) ? 'alt' : ''}">${n}</button>`; }).join('')}</div>`;
+const retourAccords = () => `<button class="b c" style="margin-top:14px" data-a="dpage" data-v="${X.page === 'fiche' ? 'galerie' : 'accueil'}">${X.page === 'fiche' ? 'Tous les accords' : 'Mes accords'}</button>`;
+// Les 5 accords du jour : ce qui est à revoir, puis du nouveau. La liste ne change pas pendant la journée.
+const DEPART = '0-M 5-M 7-M 9-m 2-m 2-M 4-m 9-M 11-m 4-M 10-M 7-m'.split(' ');
+function accordsDuJour() {
+  const d = D.lire('accjour'), j = D.jour(); if (d?.date === j && d.l.length) return d;
+  const ex = D.exos('dico'), dus = [...new Set(Object.keys(ex).filter(k => ex[k].r <= j && k.endsWith('-0')).sort((a, b) => ex[a].r.localeCompare(ex[b].r)).map(k => k.slice(0, -2)))].slice(0, 3), sem = D.reglages().semestre, neufs = [...DEPART, ...A.TOUTES.filter(k => k.endsWith('-0') && A.G[A.deCle(k).q].s <= sem).map(k => k.slice(0, -2))].filter((k, i, l) => l.indexOf(k) === i && !ex[k + '-0']);
+  const l = [...dus, ...neufs, ...Object.keys(ex).filter(k => k.endsWith('-0')).map(k => k.slice(0, -2))].filter((k, i, t) => t.indexOf(k) === i).slice(0, 5); return { date: j, l, fait: [] };
+}
+const deux = k => { const [pc, ...q] = k.split('-'); return { pc: +pc, q: q.join('-') }; };
+function vueAccueilAccords() {
+  const ex = D.exos('dico'), j = D.jour(), dus = Object.values(ex).filter(x => x.r <= j).length, d = accordsDuJour(), reste = d.l.filter(k => !d.fait.includes(k)).length;
+  return `<div class="jour-acc"><div class="l e"><h2>Les 5 accords du jour</h2><b>${reste ? `${d.l.length - reste} sur ${d.l.length}` : 'Fini'}</b></div><div class="cinq">${d.l.map(k => { const { pc, q } = deux(k), a = A.faire(pc, q), ok = d.fait.includes(k); return `<button data-a="dvoir" data-v="${k}" style="background:${q === 'm' ? '#B983FF' : FAMILLES[A.G[q].g]}" aria-label="${h(a.nom)}${ok ? ', appris' : ''}">${h(a.nom)}${ok ? '<small>✓</small>' : ''}</button>`; }).join('')}</div><button class="b v large" style="margin-top:0" data-a="apprendre">${reste ? reste < d.l.length ? 'Continuer' : 'Commencer' : 'Les refaire'}</button></div>
+  <button class="b c large" data-a="defi">${dus ? `Réviser : ${dus} position${dus > 1 ? 's' : ''} à revoir` : "Lancer la série d'accords"}</button>
+  <h2>Mon avancement</h2>${A.GROUPES.map(G => { const l = A.TOUTES.filter(k => A.G[A.deCle(k).q].g === G), n = l.filter(k => ex[k]?.n >= 2).length, v = l.filter(k => ex[k]?.j).length; return `<div class="fam" style="background:${FAMILLES[G]}"><div class="l e" style="flex-wrap:nowrap"><div><b>${G}</b><br><span>${A.GENRES.filter(q => A.G[q].g === G).slice(0, 4).map(q => h(A.faire(0, q).nom)).join(', ')}</span></div><button class="b" data-a="dgalerie" data-v="${A.GROUPES.indexOf(G)}" aria-label="Ouvrir : ${G}">Ouvrir</button></div><div class="j">${jauge(Math.round(100 * v / l.length), G)}<b>${n} sue${n > 1 ? 's' : ''}</b></div></div>`; }).join('')}
+  <p class="petit" style="margin-top:12px">La jauge compte les positions réussies une fois. Une position est sue après 2 réussites de suite. Il y en a ${A.TOUTES.length} en tout : avance à ton rythme.</p>`;
+}
+function vueGalerie() {
+  return `${retourAccords()}<h2 style="font-size:26px;margin:16px 0 2px">Les accords de ${A.racine(X.pc, 'M').nom}</h2><p>Touche un accord pour l'entendre et le voir.</p>${grilleNotes()}${A.GROUPES.map((G, i) => `<h2 id="fam-${i}" style="scroll-margin:70px">${G}</h2><div class="gca">${A.GENRES.filter(q => A.G[q].g === G).map(q => { const a = A.faire(X.pc, q), n = a.notes.length; return `<button class="tu" style="background:${FAMILLES[G]}" data-a="dgenre" data-v="${q}" aria-label="${h(a.nom)}, ${a.qualite}, ${HUMEUR[q]}"><span><b>${h(nomCourt(q))}</b><small>${HUMEUR[q]}</small></span><span class="kb">${clavierNomme(A.position(a, 0), FAMILLES[G] === '#fff' ? '#B983FF' : FAMILLES[G], a.notes[0].pc, n > 3 ? 8 : 7)}</span></button>`; }).join('')}</div>`).join('')}
   <p class="petit" style="margin-top:16px">Accords d'après « 300 accords de piano » de Benoît Tournan et « Les 180 principaux accords de piano » de PlayPopSongs, vérifiés touche par touche. Attention : Δ veut dire « majeur » dans ce guide, mais « majeur 7 » en jazz. L'appli lit Δ comme majeur 7.</p>`;
 }
+// Clavier zoomé sur l'accord, une couleur par rôle. Les touches jouent leur note.
+function clavierRoles(acc, q, k, action = 'note') {
+  const p = A.position(acc, k), t = roleNote(acc, q), noire = m => [1, 3, 6, 8, 10].includes(m % 12), de = noire(p[0].midi) ? p[0].midi - 1 : p[0].midi; let a = de, b = 0; while (b < 8 || a <= p.at(-1).midi || noire(a)) { if (!noire(a)) b++; a++; } if (noire(a - 1)) a--;
+  return clavierJeu(de, a - 1, new Map(p.map(n => [n.midi, [t(n.midi), n.nom]])), action);
+}
+const legende = (acc, q) => `<div class="lg">${acc.notes.map((n, i) => { const x = roleDe(q, i); return `<span><i style="background:${x[2]}"></i>${x[1]} : ${n.nom}</span>`; }).join('')}</div>`;
+// Phrase « dans tes chants » : un chant de la liste qui utilise l'accord, sinon son usage.
+function dansMesChants(pc, q) { const c = D.chants().find(c => accordsDe(c.notes).some(s => { const a = A.lire(M.transposer(s, 0, false)); return a && a.pc === pc && a.q === q; })); return c ? `<b>Dans tes chants.</b> Tu le joues dans « ${h(c.titre)} ».` : `<b>Où il sert.</b> ${A.G[q].u}`; }
+function vueFiche() {
+  const acc = accordX(), g = A.G[X.q], nb = A.nbPos(X.q), p = A.position(acc, X.k), ch = X.retour && D.lire(X.retour), dt = A.doigts(X.q, X.k), jum = A.jumeaux(X.pc, X.q).slice(0, 4), b = X.basse === '' ? null : A.racine(+X.basse, 'M'), teinte = roleNote(acc, X.q);
+  return `${ch && !ch.supprime ? `<button class="b c" style="margin-top:14px" data-a="retourchant">Retour à ${h(ch.titre)}</button>` : retourAccords()}${grilleNotes()}<div class="seg" style="margin-top:8px" role="group" aria-label="Genre">${['M', 'm', '7'].map(q => `<button data-a="dgenre" data-v="${q}" aria-pressed="${X.q === q}">${q === '7' ? '7' : nomCourt(q)}</button>`).join('')}<button data-a="dpage" data-v="galerie" aria-pressed="${!['M', 'm', '7'].includes(X.q)}">${['M', 'm', '7'].includes(X.q) ? 'Plus' : h(nomCourt(X.q))}</button></div>
+  <div class="carte" style="margin-top:12px"><div class="l e" style="flex-wrap:nowrap"><p style="line-height:1.2"><b style="font-size:42px;font-weight:900;line-height:1">${h(acc.nom)}${b ? '/' + b.nom : ''}</b> <span style="font-size:18px;font-weight:650">${acc.qualite}, ${HUMEUR[X.q]}</span></p><button class="b" style="flex:none" data-a="decoute">Écouter</button></div>
+    ${clavierRoles(acc, X.q, X.k)}${legende(acc, X.q)}<p><b>${A.nomPos(X.q, X.k)}</b>, de gauche à droite : ${p.map(n => n.nom).join(', ')}.${b ? ` Main gauche : ${b.nom}.` : A.cinq(X.q) && X.k ? ` Main gauche : ${acc.r.nom}.` : ''}</p>${astuceHaut(X.pc, X.q, X.k)}${dt ? `<p>Doigts : droite ${dt[0]}, gauche ${dt[1]}.</p>` : ''}</div>
+  ${nb > 1 ? `<div class="trois" role="group" aria-label="Position">${Array.from({ length: nb }, (_, k) => `<button data-a="dpos" data-v="${k}" aria-pressed="${X.k === k}"><b>${k ? A.cinq(X.q) ? 'Pos. ' + k : COURTES[k] : 'Fondam.'}</b>${clavierNomme(A.position(acc, k), teinte, -1, 7)}<span>${A.position(acc, k).map(n => n.nom).join(' ')}</span></button>`).join('')}</div>` : ''}
+  ${acc.notes.length < 5 && nb > 1 ? `<div class="astuce">${avecVoix('f-voir', 'à voir', `<p><b>À voir.</b> À chaque position, une autre couleur passe en bas. Ce sont toujours les ${acc.notes.length} mêmes notes.</p>`)}</div>` : ''}
+  <div class="deux">${nb > 1 ? '<button class="b" data-a="defiun">M’entraîner</button>' : ''}<button class="b v" data-a="apprendre" data-v="${X.pc}-${X.q}">Apprendre en 4 pas</button></div><button class="b c large" style="margin-top:8px" data-a="decoute" data-v="arpege">Écouter note par note</button>
+  <details style="--c:#fff" class="plus"><summary>En savoir plus</summary><div>${avecVoix('fiche', acc.nom, `<p><b>Compte les touches.</b> ${acc.r.nom} ${A.pas(X.q).map(x => '+' + x).join(' ')}</p><p>${dansMesChants(X.pc, X.q)}</p>${jum.length ? `<p><b>Mêmes notes que</b> ${jum.map(x => h(x.nom)).join(', ')}.</p>` : ''}`)}<p><b>Où il sert.</b> ${g.u}</p><p><b>Sur les partitions.</b> ${A.ecritures(acc).map(h).join(', ')}</p>
+    <label class="champ">Genre<select id="d-genre">${A.GROUPES.map(G => `<optgroup label="${G}">${options(A.GENRES.filter(q => A.G[q].g === G).map(q => [q, (M.QUALITES[q].s.trim() ? M.QUALITES[q].s.trim() + ' : ' : '') + M.QUALITES[q].n]), X.q)}</optgroup>`).join('')}</select></label>
+    <label class="champ">Basse à la main gauche<select id="d-basse">${options([['', 'La fondamentale'], ...Array.from({ length: 12 }, (_, i) => [i, A.racine(i, 'M').nom])], X.basse)}</select></label></div></details>`;
+}
+// Apprendre un accord en 4 pas : regarder, écouter, jouer au piano, puis le retrouver sans aide.
+const PAS = [['Regarde', '#D3FF3D'], ['Écoute', '#FF9F45'], ['Joue', '#FF8CC3'], ['De tête', '#8FD3FF']];
+function vueApprendre() {
+  const Y = X.app, { pc, q } = deux(Y.l[Y.i]), acc = A.faire(pc, q), p = A.position(acc, 0), dt = A.doigts(q, 0), fini = Y.verdict !== null, teinte = roleNote(acc, q), noms = p.map(n => n.nom);
+  const consigne = [`Voici ${acc.nom}. ${noms[0]} est en bas${noms.length > 1 ? `, puis ${noms.slice(1).join(', puis ')}` : ''}. ${dt ? `Doigts de la main droite : ${dt[0]}.` : ''}`, `Écoute ${acc.nom} : toutes les notes ensemble, puis une par une. Un son ${HUMEUR[q]}.`, `Joue ${acc.nom} sur ton piano, 4 fois. Relève la main entre chaque fois.`, `Sans aide : touche les ${p.length} notes de ${acc.nom}, puis valide.`][Y.pas];
+  const etat = new Map(); if (fini) { Y.touches.forEach(m => etat.set(m, [Y.verdict ? '#D3FF3D' : '#FF8CC3', ''])); if (!Y.verdict) p.forEach(n => etat.set(n.midi, ['#D3FF3D', n.nom])); } else Y.touches.forEach(m => etat.set(m, ['#FF9F45', '']));
+  const de = 53, a = p.at(-1).midi > 72 ? 79 : 76;
+  return `<div class="l e" style="margin-top:14px"><button class="b c" data-a="appquitter">Quitter</button><b>Accord ${Y.i + 1} sur ${Y.l.length}</b></div><ol class="quatre-pas">${PAS.map(([t, c], i) => `<li style="background:${i <= Y.pas ? c : '#fff'}"${i === Y.pas ? ' aria-current="step"' : ''}><b>${i < Y.pas ? '✓' : i + 1}</b>${t}</li>`).join('')}</ol>
+  <div class="scene" style="background:${PAS[Y.pas][1]}"><p style="font-weight:700">${acc.qualite}</p><h1 class="geant">${h(acc.nom)}</h1>${avecVoix('app-' + Y.i + '-' + Y.pas, 'la consigne', `<p>${consigne}</p>`)}<div class="fond">${Y.pas < 3 ? clavierRoles(acc, q, 0) : clavierJeu(de, a, etat, fini ? 'note' : 'apptouche')}</div>${Y.pas === 0 ? legende(acc, q) : ''}
+  ${fini ? `<p role="status" style="margin-top:12px;font-weight:750;font-size:18px">${Y.verdict ? 'Juste. Tu le connais.' : `Pas encore. Les bonnes notes : ${noms.join(', ')}.`}</p>` : ''}</div>
+  <div class="deux">${Y.pas < 3 ? `<button class="b c" data-a="appson">${Y.pas === 1 ? 'Écouter' : 'Réécouter'}</button><button class="b" data-a="apppas">${['Pas suivant', 'Pas suivant', 'Je l’ai joué'][Y.pas]}</button>` : fini ? Y.verdict ? `<button class="b c" data-a="dvoir" data-v="${pc}-${q}">Ses renversements</button><button class="b" data-a="appsuite">${Y.i + 1 < Y.l.length ? 'Accord suivant' : 'Terminer'}</button>` : '<button class="b c" data-a="appvoir">Revoir l’accord</button><button class="b" data-a="appencore">Réessayer</button>' : `<button class="b c" data-a="appeffacer">Effacer</button><button class="b" data-a="appvalider"${Y.touches.length < p.length ? ' disabled' : ''}>${Y.touches.length < p.length ? `Encore ${p.length - Y.touches.length}` : 'Valider'}</button>`}</div><div class="carte" style="margin-top:8px"><p>${dansMesChants(pc, q)}</p></div>`;
+}
+const vueDico = () => X.page === 'fiche' ? vueFiche() : X.page === 'galerie' ? vueGalerie() : vueAccueilAccords();
 // Révision : poser la position, reconnaître l'accord, ou le construire en comptant les touches.
 function typeRevision(cle, n) { const { q, k } = A.deCle(cle), t = ['poser']; if (n > 1 && !A.cinq(q)) t.push('nommer'); if (n > 0 && k === 0) t.push('compter'); return t[Math.floor(Math.random() * t.length)]; }
 // Série : ce qui est dû, puis deux accords nouveaux avec tous leurs renversements.
@@ -495,7 +667,7 @@ function juge(ok) {
   X.verdict = ok; if (ok) X.bons++; const x = X.x;
   if (!x.repris) D.noterExo(x.cle, ok, D.jour(), 'dico');
   if (!ok && !x.repris) X.file.push([x.cle, 'poser', true]);
-  Metro.audio(); if (x.p.length < x.acc.notes.length) Metro.note(36 + x.acc.pc, Metro.maintenant + .15, 2, .24); x.p.forEach(n => Metro.note(n.midi, Metro.maintenant + .15, 1.8, .16)); dessiner(); $('#suite')?.scrollIntoView({ block: 'nearest' });
+  Metro.audio(); if (x.p.length < x.acc.notes.length) Metro.note(36 + x.acc.pc, Metro.maintenant + .15, 2, .24); x.p.forEach(n => Metro.note(n.midi, Metro.maintenant + .15, 1.8, .16)); dessiner(); $('#suite')?.scrollIntoView({ block: 'nearest' }); direSeul('dc-' + X.i);
 }
 function vueDefi() {
   const x = X.x, fini = X.verdict !== null, dt = A.doigts(x.acc.q, x.k), reste = x.p.length - X.touches.length, sansBasse = x.p.length < x.acc.notes.length, compter = x.type === 'compter', e = new Map(), dec = fini || x.type === 'nommer' ? x.p.map(n => n.midi) : [], ch = X.retour && D.lire(X.retour);
@@ -506,19 +678,54 @@ function vueDefi() {
   <h1 style="font-size:28px;margin:18px 0 10px">${compter ? 'Compte les touches' : x.type === 'poser' ? A.nomPos(x.acc.q, x.k) : 'Quel est cet accord ?'}</h1>${x.type === 'poser' || fini ? nomme : compter ? `<b style="font-size:34px;line-height:1.1;display:block">${x.acc.r.nom} ${A.pas(x.acc.q).map(v => '+' + v).join(' ')}</b><p style="margin-top:8px">Pars de ${x.acc.r.nom}. +1 est la touche voisine, noire ou blanche. Chaque nombre part de la note d'avant.</p>` : ''}${sansBasse && !fini ? `<p style="margin-top:10px">Main gauche : <b>${x.acc.r.nom}</b>. Touche seulement les 4 notes de la main droite.</p>` : ''}
   ${!fini && x.type === 'poser' ? X.indice ? `<p style="margin-top:10px">Notes ${sansBasse ? 'à droite' : 'de l\'accord'} : <b>${(sansBasse ? x.acc.notes.slice(1) : x.acc.notes).map(n => n.nom).join(', ')}</b>. ${x.k ? `Note la plus grave : <b>${x.acc.notes[x.k].nom}</b>.` : 'La fondamentale est en bas.'}</p>` : '<button class="b c" style="margin-top:12px" data-a="dindice">Voir les notes</button>' : ''}
   ${x.large ? clavierJeu(53, 79, e) : clavierJeu(60, 83, e)}
-  ${fini ? `<div class="carte" style="margin-top:14px" id="suite"><h2 style="margin:0" role="status">${X.verdict ? 'Juste' : 'Pas encore'}</h2><p style="margin-top:8px">${h(x.acc.nom)}, ${A.nomPos(x.acc.q, x.k).toLowerCase()} : <b>${x.p.map(n => n.nom).join(', ')}</b>.</p>${sansBasse ? astuceHaut(x.acc.pc, x.acc.q, x.k) : `<p>Compte : ${x.acc.r.nom} ${A.pas(x.acc.q).map(v => '+' + v).join(' ')}.</p>`}${dt ? `<p>Doigts : droite ${dt[0]}${sansBasse ? '' : `, gauche ${dt[1]}`}.</p>` : ''}<p style="margin-top:8px"><b>Au piano.</b> ${sansBasse ? `Joue ${x.acc.r.nom} grave à gauche, puis ces 4 notes à droite. 4 fois.` : x.large ? `Trop large pour une main. Joue ${x.acc.r.nom} à gauche et les 4 autres notes à droite.` : 'Joue-le 4 fois à droite, puis 4 fois à gauche, sans regarder la dernière fois.'}</p><button class="b" style="width:100%;margin-top:14px" data-a="dsuivant">Joué, ${X.i + 1 < X.file.length ? 'suivant' : 'terminer'}</button></div>`
+  ${fini ? `<div class="carte" style="margin-top:14px" id="suite"><h2 style="margin:0" role="status">${X.verdict ? 'Juste' : 'Pas encore'}</h2>${Voix.dispo ? bVoix('dc-' + X.i, 'la correction') : ''}${jaugeBut()}<div data-texte="dc-${X.i}"><p style="margin-top:8px">${h(x.acc.nom)}, ${A.nomPos(x.acc.q, x.k).toLowerCase()} : <b>${x.p.map(n => n.nom).join(', ')}</b>.</p>${sansBasse ? astuceHaut(x.acc.pc, x.acc.q, x.k) : `<p>Compte : ${x.acc.r.nom} ${A.pas(x.acc.q).map(v => '+' + v).join(' ')}.</p>`}${dt ? `<p>Doigts : droite ${dt[0]}${sansBasse ? '' : `, gauche ${dt[1]}`}.</p>` : ''}<p style="margin-top:8px"><b>Au piano.</b> ${sansBasse ? `Joue ${x.acc.r.nom} grave à gauche, puis ces 4 notes à droite. 4 fois.` : x.large ? `Trop large pour une main. Joue ${x.acc.r.nom} à gauche et les 4 autres notes à droite.` : 'Joue-le 4 fois à droite, puis 4 fois à gauche, sans regarder la dernière fois.'}</p></div><button class="b" style="width:100%;margin-top:14px" data-a="dsuivant">Joué, ${X.i + 1 < X.file.length ? 'suivant' : 'terminer'}</button></div>`
     : x.type === 'nommer' ? `<div class="choixac">${x.options.map(o => { const [pc, q] = o.split('-'); return `<button data-a="dchoix" data-v="${o}">${h(A.faire(+pc, q).nom)}</button>`; }).join('')}</div>`
     : `<div class="l" style="margin-top:14px"><button class="b" style="flex:1;min-height:56px;font-size:18px" data-a="dvalider"${reste ? ' disabled' : ''}>${reste ? `Encore ${reste}` : 'Valider'}</button><button class="b c" style="min-height:56px" data-a="deffacer">Effacer</button></div><p class="petit" style="margin-top:10px">Joue dans l'octave que tu veux. Touche une note pour l'enlever.</p>`}`;
 }
 
 /* Trouver le ton d'un chant */
 const NOTES_TON = ['Do', 'Ré♭', 'Ré', 'Mi♭', 'Mi', 'Fa', 'Fa♯', 'Sol', 'La♭', 'La', 'Si♭', 'Si'];
+const ajoutAccord = () => `<div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px"><select id="t-racine" aria-label="Note">${options(NOTES_TON.map((x, i) => [i, x]), T.racine)}</select><select id="t-q" aria-label="Genre d'accord">${options([['', 'majeur'], ['m', 'mineur'], ['7', 'septième'], ['m7', 'mineur 7'], ['maj7', 'majeur 7'], ['°', 'diminué']], T.q)}</select></div><button class="b" style="margin-top:10px" data-a="tajout">Ajouter l'accord</button>`;
+const nomTon = (t, mineur) => mineur ? M.degre(t, 5).nom + ' mineur' : t.nom + ' majeur';
 function vueTon() {
-  const R = M.tonProbable(T.liste);
-  return `<div class="carte" style="margin-top:14px"><h3>Trouver le ton d'un chant</h3><p class="doux" style="margin:4px 0 12px">Ajoute les accords que tu entends, dans l'ordre. L'appli cherche le ton.</p><div style="display:grid;grid-template-columns:1fr 1.4fr;gap:8px"><select id="t-racine" aria-label="Note">${options(NOTES_TON.map((x, i) => [i, x]), T.racine)}</select><select id="t-q" aria-label="Genre d'accord">${options([['', 'majeur'], ['m', 'mineur'], ['7', 'septième'], ['m7', 'mineur 7'], ['maj7', 'majeur 7'], ['°', 'diminué']], T.q)}</select></div>
-  <button class="b" style="margin-top:10px" data-a="tajout">Ajouter l'accord</button>${T.liste.length ? `<div class="suite" style="margin-top:12px">${T.liste.map((x, i) => `<button style="background:var(--clair);flex:0 0 auto;padding:0 14px" data-a="tote" data-v="${i}" aria-label="Retirer ${h(x)}">${h(x)} ×</button>`).join('')}</div><button class="b c" style="background:var(--clair);margin-top:10px" data-a="tvide">Tout effacer</button>` : ''}</div>
-  ${R.map((r, i) => `<div class="carte" style="margin-top:10px;background:${i ? '#fff' : 'var(--citron)'}"><h3 style="font-size:${i ? 18 : 26}px">${r.ton.nom} majeur${i ? '' : ', le plus probable'}</h3><p>Tes accords : <b>${r.degres.join(', ')}</b></p><p class="petit">Ou ${M.degre(r.ton, 5).nom} mineur, si le chant finit sur ${M.degre(r.ton, 5).nom}m.</p>${i ? '' : `<p style="margin-top:8px">Pour répondre au chant : pentatoniques majeures de ${[0, 3, 4].map(d => M.degre(r.ton, d).nom).join(', ')}.</p>`}<button class="b${i ? ' c' : ''}" style="margin-top:10px;${i ? 'background:var(--clair)' : ''}" data-a="tvoir" data-v="${r.ton.i}">Voir ce ton</button></div>`).join('') || '<p style="margin-top:14px">Astuce : le dernier accord du chant est souvent celui du ton.</p>'}`;
+  if (T.mode === 'gamme') return vueGammeChant(); if (T.mode === 'oreille') return vueTonOreille();
+  const x = M.expliquerTon(T.liste), saisie = `<div class="carte" style="margin-top:14px"><h3>Trouver le ton d'un chant</h3><p class="doux" style="margin:4px 0 12px">Ajoute les accords que tu entends, dans l'ordre. L'appli t'explique comment trouver.</p>${ajoutAccord()}${T.liste.length ? `<div class="suite" style="margin-top:12px">${T.liste.map((y, i) => `<button style="background:var(--clair);flex:0 0 auto;padding:0 14px" data-a="tote" data-v="${i}" aria-label="Retirer ${h(y)}">${h(y)} ×</button>`).join('')}</div><button class="b c" style="background:var(--clair);margin-top:10px" data-a="tvide">Tout effacer</button>` : ''}</div>`;
+  if (!x) return saisie + `<div class="carte" style="margin-top:10px;background:var(--citron)"><h3>Tu ne connais aucun accord ?</h3><p style="margin:4px 0 12px">Trouve le ton avec ton oreille, en 4 étapes.</p><button class="b" data-a="toreille">Trouver à l'oreille</button></div><div class="carte">${avecVoix('ton-0', 'l’explication', '<p><b>Le ton, c’est la maison du chant.</b> C’est la note et l’accord où le chant se repose. Le dernier accord est souvent celui du ton.</p><p style="margin-top:8px"><b>La gamme, ce sont les 7 notes de cette maison.</b> Quand tu connais le ton, tu connais la gamme et les accords du chant.</p>')}</div>`;
+  const t = x.ton, V = (t.i + 1) % 12, IV = (t.i + 11) % 12, plusieurs = x.possibles.length > 1, roles = {}, mineurs = {};
+  if (plusieurs) x.possibles.forEach(p => { roles[p.i] = [p === t ? '#141216' : '#FF9F45', x.seuls > 1 ? 'possible' : 'il est ' + M.degreDans(T.liste[0], p), p === t ? '#D3FF3D' : '#141216']; });
+  else { roles[t.i] = ['#141216', 'I', '#D3FF3D']; roles[IV] = ['#FF9F45', 'IV']; roles[V] = ['#FF8CC3', 'V']; x.places.forEach(d => { if ([1, 2, 5].includes(d)) mineurs[(t.i + { 1: 11, 5: 0, 2: 1 }[d]) % 12] = ['#B983FF', { 1: 'ii', 2: 'iii', 5: 'vi' }[d]]; }); }
+  const liste = [...new Set(T.liste)].join(', '), titre = plusieurs ? `${h(liste)} ${x.seuls > 1 ? 'ne suffisent' : 'seul ne suffit'} pas` : x.possibles.length ? `Ton : ${nomTon(t, x.mineur)}` : `Sans doute ${nomTon(t, x.mineur)}`;
+  return saisie + `<div class="carte" style="background:var(--citron);margin-top:10px">${avecVoix('ton-1', 'le résultat', `<h2 style="margin:0;font-size:26px">${titre}</h2><p style="margin-top:4px">${plusieurs ? `${x.seuls > 1 ? 'Ces accords existent' : 'Cet accord existe'} dans <b>${x.possibles.length} tons</b> : ${x.possibles.map(p => p.nom).join(', ')}. Sur le cercle, ils sont voisins.` : `Tes accords : <b>${x.degres.join(', ')}</b>.`}</p>`)}<div style="margin-top:10px">${cercleRoles(roles, mineurs, plusieurs ? liste.length < 7 ? liste : `${x.possibles.length} tons` : x.mineur ? x.relatif + 'm' : t.nom, plusieurs ? `${x.possibles.length} tons possibles` : t.armure, '')}</div></div>
+  ${x.choix.length ? `<div class="carte" style="margin-top:10px"><h3>Quels accords entends-tu aussi ?</h3><p class="petit doux">Touche la bonne ligne : l'appli ajoute ces accords.</p>${x.choix.map(c => `<div class="lb"><span>Avec <b>${c.accords.join(' et ')}</b></span><button class="b" data-a="tplus" data-v="${c.accords.join(' ')}" aria-label="J'entends ${c.accords.join(' et ')} : ton de ${c.ton.nom}">Ton de ${c.ton.nom}</button></div>`).join('')}</div>` : ''}
+  ${x.raisons.length ? `<div class="carte" style="margin-top:10px"><div class="l e"><h2 style="margin:0;font-size:22px">${plusieurs ? 'Ce que tu sais déjà' : 'Comment on le sait'}</h2>${bVoix('ton-2', 'les raisons')}</div><div data-texte="ton-2">${x.raisons.map(([a, b], i) => `<div class="idx"><b class="muet">${i + 1}</b><p><b>${h(a)}</b> ${h(b)}</p></div>`).join('')}</div></div>` : ''}
+  <div class="deux">${plusieurs ? '' : `<button class="b" data-a="tgamme" data-v="${t.i}${x.mineur ? 'm' : ''}">Voir la gamme</button>`}<button class="b c" data-a="toreille">Vérifier à l'oreille</button></div><button class="b c large" style="margin-top:8px" data-a="tvoir" data-v="${t.i}">Jouer dans ce ton</button>`;
 }
+// Gamme du chant : ses notes, et comment vérifier avec les tons voisins.
+function vueGammeChant() {
+  const t = M.TONS[T.ton], v = M.verifierTon(t), nom = nomTon(t, T.mineur), g = T.mineur ? (() => { const i = v.gamme.findIndex(n => n.nom === M.degre(t, 5).nom), l = v.gamme.slice(0, 7); return M.position({ notes: [...l.slice(i), ...l.slice(0, i), l[i]].map(n => ({ pc: n.midi % 12, nom: n.nom })) }, 0); })() : v.gamme, un = g[0], noires = [...new Set(g.map(n => n.nom))].filter((_, i) => [1, 3, 6, 8, 10].includes(g[i].midi % 12));
+  const bn = (pc, n) => `<button class="b c nb" data-a="note" data-v="${(pc % 12) + (pc % 12 < 5 ? 72 : 60)}" aria-label="Jouer ${n}">${n}</button>`;
+  return `<button class="b c" style="margin-top:14px" data-a="tretour">Retour au ton</button><h1 style="font-size:30px;margin:16px 0 8px">La gamme du chant</h1>${avecVoix('gc-1', 'l’explication', `<p>Le ton est <b>${nom}</b>. Le chant utilise donc surtout ces 7 notes : <b>${g.slice(0, 7).map(n => n.nom).join(', ')}</b>.</p>`)}
+  <div class="carte" style="margin-top:12px"><h3>Gamme de ${nom}</h3><div style="margin-top:8px">${clavierNomme(g, '#D3FF3D', un.midi % 12, 8, true)}</div><p style="margin-top:6px">${noires.length ? `<b>${noires.length} touche${noires.length > 1 ? 's' : ''} noire${noires.length > 1 ? 's' : ''}</b> : ${noires.join(', ')}.` : '<b>Aucune touche noire.</b>'} Le point montre ${un.nom}.</p><button class="b large" data-a="tecoute">Écouter la gamme</button></div>
+  <div class="carte"><div class="l e"><h2 style="margin:0;font-size:21px">Vérifie avec le chant</h2>${bVoix('gc-2', 'comment vérifier')}</div><div data-texte="gc-2"><div class="idx"><b class="muet">1</b><div><p>Mets le chant. Joue <b>${un.nom}</b> grave et tiens la note. Le chant se repose dessus ? C'est bon signe.</p><div class="l muet">${bn(un.midi, un.nom)}</div></div></div>${v.essais.map((e, i) => `<div class="idx"><b class="muet">${i + 2}</b><div><p>Joue <b>${e.juste.nom}</b>, puis <b>${e.autre.nom}</b>. Si ${e.juste.nom} sonne juste, tu es dans le bon ton. Si ${e.autre.nom} sonne mieux, essaie le ton de ${e.ton.nom}.</p><div class="l muet">${bn(e.juste.pc, e.juste.nom)}${bn(e.autre.pc, e.autre.nom)}<button class="b c nb" data-a="tgamme" data-v="${e.ton.i}">Ton de ${e.ton.nom}</button></div></div></div>`).join('')}</div></div>
+  <div class="carte">${avecVoix('gc-3', 'le conseil', `<p><b>Pour répondre au chant sans fausse note.</b> Pentatonique : <b>${v.penta.map(n => n.nom).join(', ')}</b>. Elle évite les deux notes qui frottent.</p>`)}</div><button class="b c large" data-a="tvoir" data-v="${T.ton}">Jouer dans ce ton</button>`;
+}
+// Trouver le ton sans connaître les accords : note de repos, majeur ou mineur, puis vérification.
+const ETAPES_TON = ['Écoute le chant jusqu’à la fin', 'Cherche la note de repos', 'Majeur ou mineur ?', 'Vérifie avec 3 accords'];
+function vueTonOreille() {
+  const i = T.pas, r = T.repos, n = r === null ? '' : NOTES_TON[r % 12], maj = r === null ? null : A.faire(r % 12, 'M'), min = r === null ? null : A.faire(r % 12, 'm'), t = r === null ? null : tonOreille();
+  const corps = [() => `<p>Mets ton chant. Écoute surtout la fin. Garde la <b>dernière note chantée</b> dans ta tête, ou fredonne-la.</p>`,
+    () => `<p>Chante la <b>dernière note</b> du chant et garde-la. Touche les notes ici, jusqu'à trouver la même.</p>`,
+    () => `<p>Joue les deux accords. Lequel va avec la fin du chant ? <b>Majeur</b> sonne clair. <b>Mineur</b> sonne plus sombre.</p>`,
+    () => `<p>Joue ces 3 accords pendant le chant. Ils tombent juste ? Ton ton est trouvé : <b>${nomTon(t, T.mineur)}</b>.</p>`][i]();
+  const acc = (a, q, c) => { const x = A.faire(a, q); return `<button class="tu" style="background:${c}" data-a="tjoue" data-v="${a}-${q}" aria-label="Jouer ${h(x.nom)}"><span><b>${h(x.nom)}</b><small>${x.notes.map(y => y.nom).join(' ')}</small></span></button>`; };
+  const outil = [() => '', () => `${clavierJeu(60, 77, new Map(r === null ? [] : [[r, ['#D3FF3D', n]]]), 'trepos')}${r === null ? '' : `<p class="note-ok" role="status">Tu as choisi <b>${n}</b>. Le ton est sans doute ${n} majeur ou ${n} mineur.</p>`}`,
+    () => `<div class="gca" style="margin-top:12px">${acc(r % 12, 'M', '#D3FF3D')}${acc(r % 12, 'm', '#B983FF')}</div><p style="margin-top:8px">Une seule note change : <b>${maj.notes[1].nom}</b> ou <b>${min.notes[1].nom}</b>.</p>${seg('tgenre', [['M', 'Majeur'], ['m', 'Mineur']], T.mineur ? 'm' : 'M', 'Majeur ou mineur')}`,
+    () => `<div class="trois" style="margin-top:12px">${[[0, '#D3FF3D'], [5, '#FF9F45'], [7, '#FF8CC3']].map(([d, c]) => acc((r + d) % 12, T.mineur && d !== 7 ? 'm' : 'M', c)).join('')}</div><button class="b v large" data-a="tgamme" data-v="${t.i}${T.mineur ? 'm' : ''}">Ça colle : voir la gamme</button><button class="b c large" style="margin-top:8px" data-a="tpas" data-v="1">Ça frotte : chercher une autre note</button>`][i]();
+  return `<button class="b c" style="margin-top:14px" data-a="tretour">Retour au ton</button><h1 style="font-size:30px;margin:16px 0 8px">Trouver le ton à l'oreille</h1><p>Pas à pas, avec ton chant et ton piano.</p><div class="carte" style="margin-top:12px"><div class="l e"><b>Étape ${i + 1} sur 4</b></div><div style="display:flex;margin:8px 0 12px;--j:var(--noir)">${jauge(25 * (i + 1), 'Étapes')}</div>${avecVoix('to-' + i, 'la consigne', `<h2 style="margin:0 0 6px;font-size:24px">${ETAPES_TON[i]}</h2>${corps}`)}${outil}${i < 3 ? `<button class="b large" data-a="tpas" data-v="${i + 1}"${i === 1 && r === null ? ' disabled' : ''}>Étape suivante</button>` : ''}</div>
+  <div class="carte">${ETAPES_TON.map((e, k) => `<button class="idx et${k === i ? ' ici' : ''}" data-a="tpas" data-v="${k}"${k > 1 && r === null ? ' disabled' : ''}><b style="${k < i ? 'background:var(--citron);color:var(--noir)' : ''}">${k < i ? '✓' : k + 1}</b><span>${e}</span></button>`).join('')}</div>`;
+}
+// Ton majeur du cercle : celui de la note trouvée, ou le relatif si le chant est mineur.
+const tonOreille = () => M.TONS.find(t => t.pc === (T.repos + (T.mineur ? 3 : 0)) % 12);
 
 /* Métronome */
 const RYTHMES = [['4/4', { temps: 4, unite: 4, accents: [2, 1, 1, 1], sous: 1 }], ['3/4, valse', { temps: 3, unite: 4, accents: [2, 1, 1], sous: 1 }], ['6/8', { temps: 6, unite: 8, accents: [2, 1, 1, 2, 1, 1], sous: 1 }], ['12/8, gospel', { temps: 12, unite: 8, accents: [2, 1, 1, 2, 1, 1, 2, 1, 1, 2, 1, 1], sous: 1 }],
@@ -543,14 +750,103 @@ function vueMetro() {
 
 /* Parcours */
 const SAUVE = { compte: 'Sauvegardé dans ton compte.', local: 'Sauvegardé sur cet appareil.', attente: 'Sauvegardé sur cet appareil. Copie dans ton compte en attente.', erreur: 'Sauvegarde impossible ici. Copie tes données maintenant.' };
+/* Objectifs du parcours : jauges, page d'un objectif, notes à lire et oreille */
+const O = Objectifs, etatEleve = () => ({ dico: D.exos('dico'), cahier: D.exos(), gestes: D.gestes(), chants: D.chants(), acquis: D.acquis(), essais: D.essais(), culte: D.culte().ids, jour: D.jour() });
+const jauge = (pc, nom) => `<div class="jg" role="progressbar" aria-label="${h(nom)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pc}"><i style="width:${pc}%"${pc ? '' : ' class="z"'}></i></div>`;
+const compte = m => `${m.n} sur ${m.sur} ${m.u}`;
+const caseFini = (id, t) => `<label class="choix"><input type="checkbox" data-c="acquis" data-v="${id}" id="${id}"${D.acquis()[id] ? ' checked' : ''}><span>${t}</span></label>`;
+function carteBut(id, e) {
+  const o = O.lire(id), m = O.mesure(id, e);
+  return `<div class="bt" id="b-${id}">${caseFini(id, `<b>${o.genre}</b> ${h(o.nom)}`)}<div class="j">${jauge(m.pc, o.nom)}<b>${m.pc} %</b></div><div class="p"><span>${compte(m)}</span><button class="b${m.pc === 100 ? ' c' : ''}" data-a="but" data-v="${id}" aria-label="${m.pc === 100 ? 'Refaire' : 'Aller aux exercices'} : ${h(o.nom)}">${m.pc === 100 ? 'Refaire' : 'Aller aux exercices'}</button></div></div>`;
+}
+function vueSemestres() {
+  const r = D.reglages(), e = etatEleve(), ac = D.acquis(), col = ['#D3FF3D', '#EAFFA0', '#B983FF', '#DCC2FF', '#FF9F45', '#FFCB96'], ouvert = E.sem ?? r.semestre;
+  return `<h2>Les 6 semestres</h2><p style="margin:-2px 0 4px">La jauge monte à chaque exercice réussi. Coche quand tu sais aussi le faire au piano.</p>${Programme.semestres.map((s, i) => { const n = O.ids(i).filter(id => ac[id]).length, pc = O.semestre(i, e);
+    return `<details class="sem" style="--c:${col[i]}"${i === ouvert ? ' open' : ''}><summary>${i + 1}. ${h(s.t)}<span class="tt">${jauge(pc, 'Semestre ' + (i + 1))}<b>${pc} %</b></span><span class="petit">${n} sur ${s.buts.length} cochés</span></summary><div>${O.ids(i).map(id => carteBut(id, e)).join('')}</div></details>`; }).join('')}`;
+}
+// Petite jauge montrée dans la correction d'un exercice lancé depuis un objectif.
+function jaugeBut() {
+  if (!E.but) return ''; const m = O.mesure(E.but, etatEleve());
+  return `<div class="jb"><div class="l e"><b>${m.pc === 100 ? 'Objectif atteint' : 'Ton objectif'}</b><b class="pc">${m.pc} %</b></div>${jauge(m.pc, 'Ton objectif')}<p>${compte(m)}</p></div>`;
+}
+// Bandeau sur les autres écrans, pour revenir à l'objectif.
+function bandeau() {
+  if (!E.but || E.vue === 'parcours' || (E.vue === 'cercle' && (X.file || K.mode === 'exo')) || (E.vue === 'chants' && W.sous === 'guide')) return '';
+  const o = O.lire(E.but), pc = O.mesure(E.but, etatEleve()).pc; return `<button class="bandeau" data-a="but" data-v="${E.but}" aria-label="Retour à l'objectif : ${h(o.nom)}, ${pc} %"><span>Retour à l'objectif</span>${jauge(pc, o.nom)}<b>${pc} %</b></button>`;
+}
+const rond = (n, sur) => `<span class="rd" aria-hidden="true">${Array.from({ length: sur }, (_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</span>`;
+function listeBut(o, m) {
+  const groupes = [...new Set(m.liste.map(x => x.g))];
+  if (o.lance === 'dico' && m.liste.length <= 15) { const noms = [...new Set(m.liste.map(x => x.t))];
+    return `<div class="gb" style="grid-template-columns:48px repeat(3,1fr)"><span></span>${['Fondam.', '1er renv.', '2e renv.'].map(t => `<small>${t}</small>`).join('')}${noms.map(t => `<b>${h(t)}</b>${m.liste.filter(x => x.t === t).map(x => `<span role="img" aria-label="${h(t)}, ${POSITIONS[x.k].toLowerCase()} : ${x.n} sur ${x.sur}">${rond(x.n, x.sur)}</span>`).join('')}`).join('')}</div>`; }
+  if (o.lance === 'notes') return groupes.map(g => `<p style="margin-top:12px"><b>${g}</b></p><div class="gb" style="grid-template-columns:repeat(6,1fr)">${m.liste.filter(x => x.g === g).map(x => `<span class="nt" role="img" aria-label="${x.t} : ${x.n} sur ${x.sur}"><b>${x.t}</b>${rond(x.n, x.sur)}</span>`).join('')}</div>`).join('');
+  if (o.lance === 'oreille') { const d = D.essais()['oreille-' + o.jeu]?.d || ''; return o.jeu === 'melodie' ? `<p style="margin-top:12px"><b>Record : ${m.n} note${m.n > 1 ? 's' : ''}.</b> But : 8.</p>` : `<p style="margin-top:12px"><b>Tes 10 dernières réponses.</b> Vert : juste. Rose : faux.</p><div class="dix" role="img" aria-label="${d ? [...d].filter(c => c === '1').length + ' justes sur ' + d.length : 'aucune réponse'}">${Array.from({ length: 10 }, (_, i) => `<i${d[i] ? ` class="${d[i] === '1' ? 'ok' : 'non'}"` : ''}></i>`).join('')}</div>`; }
+  if (o.lance) return groupes.map(g => { const l = m.liste.filter(x => x.g === g), n = l.reduce((t, x) => t + x.n, 0), sur = l.reduce((t, x) => t + x.sur, 0); return `<div class="lg2"><span>${h(g.replace(/^./, c => c.toUpperCase()))}</span>${jauge(Math.floor(100 * n / sur), g)}<b>${n}/${sur}</b></div>`; }).join('');
+  const vides = m.liste.filter(x => x.vide).length;
+  return m.liste.filter(x => !x.vide).map(x => `<div class="lb">${x.coche ? `<label class="choix"><input type="checkbox" data-c="${x.coche[0]}" data-v="${x.coche[1]}" id="l-${x.coche[1]}"${x.n ? ' checked' : ''}><span>${h(x.t)}</span></label>` : `<span><b>${h(x.t)}</b><br><span class="petit">${x.n >= 1 ? 'Réussi' : x.n ? Math.floor(x.n * 100) + ' %' : 'À faire'}</span></span>`}${x.go ? `<button class="b c" data-a="${x.go[0]}" data-v="${h(x.go[1])}" aria-label="${x.go[0] === 'oclic' ? 'Lancer le clic' : 'Ouvrir'} : ${h(x.t)}">${x.go[0] !== 'oclic' ? 'Ouvrir' : Metro.etat.joue ? 'Arrêter' : 'Clic'}</button>` : ''}</div>`).join('') + (vides ? `<div class="lb"><span>Il manque <b>${vides} chant${vides > 1 ? 's' : ''}</b> dans ta liste.</span><button class="b c" data-a="nouveau">Ajouter</button></div>` : '');
+}
+function vueBut() {
+  if (Q.type) return Q.type === 'notes' ? vueNote() : vueOreilleBut();
+  const o = O.lire(E.but), m = O.mesure(E.but, etatEleve()), suivant = O.ids(o.s).find(id => id !== o.id && O.mesure(id, etatEleve()).pc < 100), fini = m.pc === 100;
+  return `<button class="b c" data-a="butfin">Retour au parcours</button><h1 style="font-size:28px;margin-top:18px">${h(o.nom)}</h1>
+  <div class="gros-j"><p><b>${m.pc} %</b> <span>${compte(m)}</span></p>${jauge(m.pc, o.nom)}</div>
+  ${o.lance ? `<button class="b ${fini ? 'c' : 'v'} large" data-a="butlancer">${fini ? 'Refaire une série' : m.n ? 'Continuer' : 'Commencer'}</button>` : o.etapes && !m.liste.some(x => x.go) || o.chants ? `<button class="b ${fini ? 'c' : 'v'} large" data-a="butchants">Aller à mes chants</button>` : ''}
+  <div class="carte" style="margin-top:12px">${avecVoix('but-' + o.id, 'la consigne', `<p><b>${o.faire}</b></p>`)}${o.pas?.some(x => x[1]?.[0] === 'oclic') ? '<p id="info" role="status" style="font-weight:650;min-height:24px;margin-top:8px"></p>' : ''}${listeBut(o, m)}</div>
+  <div class="carte">${caseFini(o.id, '<b>Fini.</b> Je sais aussi le faire sur mon piano')}</div>
+  ${fini && suivant ? `<div class="carte" style="background:var(--citron)"><p><b>Objectif atteint.</b> Le suivant : ${h(O.lire(suivant).nom)}</p><button class="b" style="margin-top:12px" data-a="but" data-v="${suivant}">Aller aux exercices</button></div>` : ''}`;
+}
+const NOMS7 = ['Do', 'Ré', 'Mi', 'Fa', 'Sol', 'La', 'Si'];
+// Portée dessinée ici : clé, note et petite ligne si besoin.
+function portee(clef, midi) {
+  const y = 124 - 8 * O.place(clef, midi), haut = y <= 92, sup = y >= 140 ? 140 : y <= 44 ? 44 : 0;
+  const cle = clef === 'sol' ? '<path d="M42 111c-7-1-9-12 1-14 12-2 18 10 11 18-9 10-29 5-30-10-1-17 26-29 26-49 0-9-8-10-11 1-3 14 9 58 9 76 0 13-16 13-16 4" fill="none" stroke="#141216" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="34" cy="136" r="4.500"/>'
+    : '<circle cx="28" cy="77" r="6"/><path d="M23 74c1-12 30-17 31 6 0 18-15 31-34 38" fill="none" stroke="#141216" stroke-width="5" stroke-linecap="round"/><circle cx="64" cy="68" r="3.500"/><circle cx="64" cy="84" r="3.500"/>';
+  return `<svg class="portee" viewBox="0 24 320 136" role="img" aria-label="Une note en clé de ${clef}">${[60, 76, 92, 108, 124].map(v => `<path d="M6 ${v}H314" stroke="#141216" stroke-width="2"/>`).join('')}${cle}${sup ? `<path d="M176 ${sup}H216" stroke="#141216" stroke-width="2"/>` : ''}<ellipse cx="196" cy="${y}" rx="11" ry="8" transform="rotate(-18 196 ${y})"/><path d="M${haut ? 186 : 206} ${y}V${haut ? y + 52 : y - 52}" stroke="#141216" stroke-width="2.600"/></svg>`;
+}
+const teteSerie = () => `<div class="l e"><button class="b c" data-a="qquitter">Quitter</button><b>${Q.i + 1} sur ${Q.sur}</b></div>`;
+const finQuestion = (juste, texte) => `<div class="carte" style="margin-top:14px" id="suite">${avecVoix('q-' + Q.i, 'la correction', `<h2 style="margin:0" role="status">${juste ? 'Juste' : 'Pas encore'}</h2><p style="margin-top:6px">${texte}</p>`)}${jaugeBut()}<button class="b" style="width:100%;min-height:56px;font-size:18px;margin-top:14px" data-a="qsuivant">${Q.i + 1 < Q.sur ? 'Question suivante' : 'Terminer'}</button></div>`;
+function vueNote() {
+  const q = Q.q, fini = Q.rep !== null;
+  return `${teteSerie()}<h1 style="font-size:28px;margin:18px 0 12px">Quelle est cette note ?</h1><div class="carte" style="padding:6px 12px">${portee(q.clef, q.midi)}</div><p style="margin:12px 0"><b>Clé de ${q.clef}.</b> ${fini ? '' : 'Touche le nom de la note.'}</p>
+  <div class="rep4">${NOMS7.map(n => `<button data-a="qnote" data-v="${n}"${fini ? ` class="${n === q.t ? 'ok' : n === Q.rep ? 'non' : ''}" disabled` : ''}>${n}</button>`).join('')}</div>
+  ${fini ? finQuestion(Q.rep === q.t, `C'est <b>${q.t}</b>. Voici sa touche, sur un clavier de 61 touches.${clavier([{ midi: q.midi, nom: q.t }], '#D3FF3D', q.midi < 55 ? 36 : 53, q.midi < 55 ? 60 : 79)}`) : ''}`;
+}
+function vueOreilleBut() {
+  const q = Q.q, fini = Q.rep !== null, o = O.lire(E.but), mel = q.jeu === 'melodie';
+  const titre = mel ? `Rejoue ces ${q.melodie.length} notes` : q.jeu === 'basse' ? `Ton de ${q.ton.nom} : quelle est la basse ?` : q.jeu === 'degre' ? 'Quel accord entends-tu à la fin ?' : 'Quel accord entends-tu ?';
+  const etat = new Map(); if (mel) (fini ? q.melodie : Q.touches).forEach(m => etat.set(m, [fini ? '#D3FF3D' : '#FF9F45', '']));
+  const texte = mel ? `La mélodie : <b>${q.melodie.map(m => O.NOM_NOTE[m % 12]).join(', ')}</b>.` : fini ? `C'était <b>${h(q.acc.nom)}</b>, ${q.acc.qualite}${q.jeu === 'degre' ? `, l'accord ${q.options.find(x => x[0] === q.rep)[1]} de ${q.ton.nom}` : ''}. Joue-le sur ton piano.${clavier(M.position(q.acc, 0))}` : '';
+  return `${teteSerie()}<h1 style="font-size:28px;margin:18px 0 8px">${titre}</h1><p>${o.faire}</p><button class="b v large" data-a="qecouter">${Q.ecoute ? 'Réécouter' : 'Écouter'}</button>
+  ${mel ? `<p style="margin:14px 0 6px;font-weight:650">${fini ? '' : `Première note : ${O.NOM_NOTE[q.melodie[0] % 12]}. Encore ${q.melodie.length - Q.touches.length}.`}</p>${clavierJeu(60, 72, etat, fini ? 'note' : 'qtouche')}` : `<div class="rep4 r${q.options.length}">${q.options.map(([v, t]) => `<button data-a="qrep" data-v="${v}"${!Q.ecoute || fini ? ' disabled' : ''}${fini ? ` class="${String(v) === String(q.rep) ? 'ok' : String(v) === Q.rep ? 'non' : ''}"` : ''}>${t}</button>`).join('')}</div>`}
+  ${fini ? finQuestion(Q.juste, texte) : ''}`;
+}
+function poserQuestion() {
+  const e = D.essais(); Object.assign(Q, { rep: null, juste: false, ecoute: false, touches: [] });
+  Q.q = Q.type === 'notes' ? O.questionNote(etatEleve(), Q.q?.cle) : O.questionOreille(O.lire(E.but).jeu, e['oreille-melodie']?.n);
+}
+function ecouterQuestion() {
+  const q = Q.q; Metro.audio(); const t = Metro.maintenant + .06;
+  if (q.melodie) q.melodie.forEach((m, i) => Metro.note(m, t + i * .55, .9, .26));
+  else q.son.forEach((a, i) => { const x = t + i * .95 + (i === q.son.length - 1 && i ? .35 : 0); if (q.basse) Metro.note(36 + a.notes[0].pc, x, 2, .3); M.position(a, 0).forEach(n => Metro.note(n.midi, x, i === q.son.length - 1 ? 2.2 : .85, .17)); });
+  Q.ecoute = true;
+}
+function repondreQuestion(rep, juste) { Q.rep = rep; Q.juste = juste; if (juste) Q.bons++; dessiner(); $('#suite')?.scrollIntoView({ block: 'nearest' }); direSeul('q-' + Q.i); }
+// Exercices d'une série d'accords ou du cahier : d'abord ce qui n'a jamais été réussi, puis la 2e réussite.
+function lancerBut() {
+  const o = O.lire(E.but), l = O.mesure(E.but, etatEleve()).liste, reste = l.filter(x => x.n < x.sur).sort((a, b) => a.n - b.n), choix = reste.length ? reste : l;
+  if (o.lance === 'dico') { X.retour = null; C.onglet = 'dico'; E.vue = 'cercle'; return defi(choix.slice(0, 8).map(x => [x.cle, 'poser'])); }
+  if (o.lance === 'cahier') { C.onglet = 'cahier'; E.vue = 'cercle'; return lancer(choix.slice(0, 8).map(x => [x.cle, false]), true); }
+  Object.assign(Q, { type: o.lance, i: 0, bons: 0, q: null, sur: o.jeu === 'melodie' ? 5 : 10 }); poserQuestion(); dessiner(true);
+}
+
 function vueParcours() {
-  const r = D.reglages(), ac = D.acquis(), col = ['#D3FF3D', '#EAFFA0', '#B983FF', '#DCC2FF', '#FF9F45', '#FFCB96'];
+  if (E.but) return vueBut(); const r = D.reglages();
   return `<h1>3 ans pour<br>servir <span class="main" style="color:var(--violet)">au culte</span></h1>
   ${r.semestre === 0 ? `<div class="carte" style="margin-top:18px"><p class="petit doux">Semestre 1</p><div class="nombre">Semaine ${r.semaine + 1} <span style="font-size:20px;font-weight:650">sur 26</span></div><p style="margin:12px 0 4px"><b>Théorie</b> ${h(Programme.semaines[r.semaine][0])}</p><p><b>Pratique</b> ${h(Programme.semaines[r.semaine][1])}</p><div class="l" style="margin-top:14px"><button class="b" data-a="semaine" data-v="1">${r.semaine === 25 ? 'Examen réussi' : 'Semaine finie'}</button>${r.semaine ? '<button class="b c" style="border:2px solid" data-a="semaine" data-v="-1">Revenir</button>' : ''}</div><p class="aide doux">Prends plus de 7 jours si besoin. Le rythme, c'est toi.</p></div>` : `<div class="carte" style="margin-top:18px"><div class="nombre">Semestre ${r.semestre + 1}</div><p style="margin-top:8px">${h(Programme.semestres[r.semestre].t)}</p><div class="l" style="margin-top:14px">${r.semestre < 5 ? '<button class="b" data-a="semestre" data-v="1">Semestre réussi</button>' : ''}<button class="b c" style="border:2px solid" data-a="semestre" data-v="-1">Revenir</button></div></div>`}
-  <h2>Les 6 semestres</h2>${Programme.semestres.map((s, i) => { const n = s.buts.filter((_, k) => ac[`s${i}-${k}`]).length; return `<details style="--c:${col[i]}"${i === r.semestre ? ' open' : ''}><summary>${i + 1}. ${h(s.t)} <span class="petit">(${n}/${s.buts.length})</span></summary><div>${s.buts.map((b, k) => `<label class="choix"><input type="checkbox" data-c="acquis" data-v="s${i}-${k}" id="s${i}-${k}"${ac[`s${i}-${k}`] ? ' checked' : ''}><span><b>${b[0]}</b> ${h(b[1])}</span></label>`).join('')}</div></details>`; }).join('')}
+  ${vueSemestres()}
   <p style="margin-top:14px">Tous les accords de l'appli tiennent sur un clavier de 61 touches. Tu pourras donc jouer sur celui de ton église.</p>
   ${r.blocs.length ? '' : `<h2>Mon temps par jour</h2>${seg('duree', [[30, '30 min'], [60, '1 heure'], [120, '2 heures']], r.duree, 'Temps par jour')}`}${vueMaSeance()}
-  <h2>Mes données</h2><p id="sauve">${SAUVE[D.etat]}</p><div class="l" style="margin-top:12px"><button class="b v" data-a="exporter">Copier ma sauvegarde</button><button class="b c" data-a="importer">Restaurer</button>${DANS_CLAUDE ? '' : '<button class="b c" data-a="fichier">Garder en fichier</button>'}</div>
+  ${Voix.dispo ? `<h2>Lecture à voix haute</h2>${caseVoix()}` : ''}<h2>Mes données</h2><p id="sauve">${SAUVE[D.etat]}</p><div class="l" style="margin-top:12px"><button class="b v" data-a="exporter">Copier ma sauvegarde</button><button class="b c" data-a="importer">Restaurer</button>${DANS_CLAUDE ? '' : '<button class="b c" data-a="fichier">Garder en fichier</button>'}</div>
   ${DANS_CLAUDE ? '' : `<h2>Sur cet appareil</h2>${E.invite ? '<button class="b v" data-a="installer">Installer Piano learning</button>' : `<p>${installee() ? 'L’appli est installée. Elle marche sans internet.' : 'Pour l’installer : menu du navigateur, puis « Installer » ou « Sur l’écran d’accueil ».'}</p>`}`}${SIGNATURE}`;
 }
 
@@ -559,17 +855,27 @@ const DESSIN = { jour: vueJour, chants: vueTravail, cercle: vueCercle, metronome
 function dessiner(haut) {
   const f = document.activeElement, cle = f?.id ? '#' + CSS.escape(f.id) : f?.dataset?.a ? `[data-a="${f.dataset.a}"][data-v="${CSS.escape(f.dataset.v || '')}"]` : null;
   if (location.hash !== adresse()) { if (dessiner.fait) location.hash = adresse(); else history.replaceState(null, '', adresse()); } dessiner.fait = true;
-  document.body.dataset.vue = E.vue; const p = $('#page'); p.innerHTML = DESSIN[E.vue]();
+  document.body.dataset.vue = E.vue; const p = $('#page'); p.innerHTML = bandeau() + DESSIN[E.vue]();
   document.querySelectorAll('nav button').forEach(b => b.dataset.v === E.vue ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('#mini').hidden = !Metro.etat.joue || E.vue === 'metronome' || E.vue === 'cercle' || (E.vue === 'chants' && ['guide', 'gestes'].includes(W.sous));
   if (haut) { scrollTo(0, 0); p.focus({ preventScroll: true }); } else if (cle && f !== document.activeElement) p.querySelector(cle)?.focus({ preventScroll: true });
+  garderLecture();
 }
+// Écrans du cercle qui ont leur propre adresse : cours, accords, ton.
+const sousCercle = () => ({ cours: () => '/cours' + (CO.lecon ? '/' + CO.lecon + (CO.exo ? '/' + CO.exo.id : '') : ''), dico: () => '/dico' + (X.page === 'accueil' ? '' : '/' + X.page), ton: () => '/ton' + (T.mode ? '/' + T.mode : '') })[C.onglet]?.() || '';
 // Adresse de l'écran : le bouton Retour du téléphone revient à l'écran d'avant.
-const adresse = () => '#' + E.vue + (E.vue === 'cercle' && C.onglet === 'cours' ? '/cours' + (CO.lecon ? '/' + CO.lecon : '') : E.vue !== 'chants' || W.sous === 'liste' ? '' : '/' + W.sous + (W.sous === 'atelier' || W.sous === 'guide' ? '/' + E.ouvert : ''));
+const adresse = () => '#' + E.vue + (E.vue === 'parcours' ? E.but ? '/' + E.but : '' : E.vue === 'cercle' ? sousCercle() : E.vue !== 'chants' || W.sous === 'liste' ? '' : '/' + W.sous + (W.sous === 'atelier' || W.sous === 'guide' ? '/' + E.ouvert : ''));
 function lireAdresse() {
-  const [v, s, id] = location.hash.slice(1).split('/'); if (!VUES.includes(v)) return false;
+  const [v, s, id, exo] = location.hash.slice(1).split('/'); if (!VUES.includes(v)) return false;
   if (W.sous === 'guide' && s !== 'guide') quitterGuide();
-  E.vue = v; if (v === 'cercle' && s === 'cours') { C.onglet = 'cours'; CO.lecon = id || null; return true; } if (v === 'cercle' && C.onglet === 'cours' && !s) CO.lecon = null; if (v !== 'chants') return true;
+  E.vue = v; if (v === 'parcours') { E.but = O.lire(s) ? s : null; Q.type = ''; X.file = null; if (K.mode === 'exo') K.mode = 'accueil'; return true; } if (v === 'cercle') {
+    if (Metro.etat.joue && C.actif) Metro.arreter(); X.file = null; if (K.mode === 'exo') K.mode = 'accueil';
+    if (s === 'cours') { C.onglet = 'cours'; CO.lecon = id || null; CO.exo = null; if (id && SUITES_COURS[id]?.includes(exo)) { CO.exo = { id: exo, vue: 'cercle' }; Object.assign(C, { prog: prog(exo), sept: !!M.PROGRESSIONS[prog(exo)].sept, i: 0, gi: {} }); } }
+    else if (s === 'dico') { C.onglet = 'dico'; X.page = ['fiche', 'galerie'].includes(id) ? id : 'accueil'; X.app = null; }
+    else if (s === 'ton') { C.onglet = 'ton'; T.mode = ['gamme', 'oreille'].includes(id) ? id : ''; }
+    else if (['cours', 'dico', 'ton'].includes(C.onglet)) C.onglet = 'accords';
+    return true;
+  } if (v !== 'chants') return true;
   if (s === 'atelier' || s === 'guide') { const c = D.lire(id); if (c && !c.supprime && c.parties) { E.ouvert = id; W.sous = s === 'guide' && W.etapes ? 'guide' : 'atelier'; } else W.sous = 'liste'; }
   else W.sous = SOUS.some(x => x[0] === s) ? s : 'liste';
   if (W.sous === 'gestes') reprendreGeste(); return true;
@@ -582,27 +888,55 @@ function reglerMetro(n, dessin = true) { Metro.regler(n); clearTimeout(reglerMet
 // Clic simple à un tempo donné. Les réglages enregistrés de l'élève reviennent à l'arrêt.
 function clicSimple(bpm) { if (Metro.etat.joue) Metro.arreter(); E.avant = { ...Metro.r }; C.actif = false; Metro.regler({ ...Metro.DEFAUT, bpm, accents: [1, 1, 1, 1], volume: Metro.r.volume, son: Metro.r.son, vibre: Metro.r.vibre, decompte: false }); Metro.demarrer(); }
 const majBpm = () => { for (const s of ['#bpm', '#bpm2']) if ($(s)) $(s).textContent = Metro.r.bpm; if ($('#m-bpm')) $('#m-bpm').value = Metro.r.bpm; if ($('#tnom')) $('#tnom').textContent = Metro.nomTempo(Metro.r.bpm); };
-Metro.sur('etat', () => { if (!Metro.etat.joue) { E.depuis = 0; if (E.avant) { const a = E.avant; E.avant = null; Metro.regler(a); } if (C.actif) { C.actif = false; C.n = -1; } } majBpm(); if (Metro.etat.joue !== E.jouait) { E.jouait = Metro.etat.joue; dessiner(); } });
-const changerJeu = n => { Object.assign(C, n); if (Metro.etat.joue && C.actif) Metro.arreter(); C.base = C.ton; C.i = 0; C.n = -1; C.ga = ''; C.gk = 0; finLecture(); dessiner(); };
+Metro.sur('etat', () => { if (Metro.etat.joue && LU.cle && !W.marche) Voix.arreter(); if (!Metro.etat.joue) { E.depuis = 0; if (E.avant) { const a = E.avant; E.avant = null; Metro.regler(a); } if (C.actif) { C.actif = false; C.n = -1; } } majBpm(); if (Metro.etat.joue !== E.jouait) { E.jouait = Metro.etat.joue; dessiner(); } });
+const changerJeu = n => { Object.assign(C, n); if (Metro.etat.joue && C.actif) Metro.arreter(); C.base = C.ton; C.i = 0; C.n = -1; C.ga = ''; C.gi = {}; finLecture(); dessiner(); };
+
+// Quitter l'objectif en cours : les séries lancées par lui s'arrêtent, le clic aussi.
+function quitterBut() { if (!E.but) return; E.sem = +E.but[1]; E.but = null; Q.type = ''; X.file = null; if (K.mode === 'exo') K.mode = 'accueil'; if (E.avant) Metro.arreter(); }
+const allerCercle = n => { C.sept = false; Object.assign(C, n); E.vue = 'cercle'; changerJeu({}); $('#jeu')?.scrollIntoView({ block: 'center' }); };
 
 const ACTIONS = {
-  vue: v => { if (v === 'chants' && E.vue === v && W.sous !== 'guide') W.sous = 'liste'; aller(v); }, stop: () => Metro.arreter(), fermer: () => $('#boite').close(),
-  aller: v => { const b = blocsSeance().find(x => x.id === v); if (!b?.vue) return ACTIONS.chrono(v); if (v === 'theorie') { C.onglet = toutesLecons().some(x => !D.acquis()['lu-' + x.id]) ? 'cours' : 'cahier'; K.mode = 'accueil'; CO.lecon = null; } else if (v === 'oreille') C.onglet = 'oreille'; else if (v === 'style') C.onglet = 'gammes'; else if (W.sous !== 'guide') W.sous = 'liste'; aller(b.vue); },
+  dire: v => { if (LU.cle === v) return Voix.arreter(); finLecture(); if (Metro.etat.joue && !W.marche) Metro.arreter(); LU.cle = v; LU.i = -1; const z = zoneLue(); if (!z) { LU.cle = null; return; } Voix.etat.vitesse = D.reglages().debit; Voix.lire(couperZone(z).map(p => p.t)); },
+  vfin: () => Voix.arreter(), vpause: () => Voix.pause(), vpas: v => Voix.aller(+v), vdebit: v => { D.ecrire('reglages', { ...D.reglages(), debit: +v }); Voix.vitesse(+v); },
+  xchapitre: v => { const l = toutesLecons().some(x => x.id === v); if (l) { CO.lecon = v; ACTIONS.xouvrir(SUITES_COURS[v][0]); } else allerCercle({ onglet: 'accords', prog: prog(SUITES_COURS[v][0]) }); },
+  but: v => { finLecture(); if (Metro.etat.joue) Metro.arreter(); if (W.sous === 'guide') quitterGuide(); X.file = null; if (K.mode === 'exo') K.mode = 'accueil'; Q.type = ''; E.but = v; E.sem = +v[1]; aller('parcours'); },
+  butfin: () => { const id = E.but; quitterBut(); dessiner(true); $('#b-' + id)?.scrollIntoView({ block: 'center' }); }, butlancer: () => lancerBut(), butchants: () => { W.sous = 'liste'; aller('chants'); },
+  ogeste: v => { [W.geste, W.main] = v.split('-'); W.sous = 'gestes'; reprendreGeste(); aller('chants'); },
+  ogamme: v => { const [ton, gamme] = v.split(' '); allerCercle({ onglet: 'gammes', ton: +ton, gamme }); },
+  osuite: v => { const x = JSON.parse(v); if (x.bpm) reglerMetro({ bpm: x.bpm }, false); allerCercle({ onglet: 'accords', ton: x.ton, prog: M.PROGRESSIONS.findIndex(p => p.id === x.id), pos: x.pos || 0, jeu: x.jeu || 'tenu' }); },
+  oclic: v => { if (Metro.etat.joue) return Metro.arreter(); clicSimple(72); Metro.regler(JSON.parse(v)); },
+  omorceau: () => { const { titre, mesures } = O.lire(E.but).morceau, id = D.nouvelId('chant-'); D.ecrire(id, { titre, type: 'Classique', statut: 'À apprendre', cree: D.jour(), parties: mesures ? Methode.parMesures(mesures) : [] }); ouvrirAtelier(id); dire('Ajouté à ta liste : ' + titre); },
+  qquitter: () => { Q.type = ''; dessiner(true); }, qecouter: () => { ecouterQuestion(); dessiner(); },
+  qsuivant: () => { if (++Q.i < Q.sur) { poserQuestion(); dessiner(true); } else { Q.type = ''; dessiner(true); dire(`Série finie : ${Q.bons} sur ${Q.sur}`); } },
+  qnote: v => { if (Q.rep !== null) return; const q = Q.q, juste = v === q.t, n = D.essais()[q.cle]?.n || 0; if (juste) D.noterEssai(q.cle, { n: n + 1 }); Metro.audio(); Metro.note(q.midi, 0, 1.6, .26); repondreQuestion(v, juste); },
+  qrep: v => { if (Q.rep !== null || !Q.ecoute) return; const q = Q.q, juste = v === String(q.rep), cle = 'oreille-' + q.jeu; D.noterEssai(cle, O.suiteRep(D.essais()[cle], juste)); repondreQuestion(v, juste); },
+  qtouche: v => { if (Q.rep !== null) return; const q = Q.q; Metro.audio(); Metro.note(+v, 0, 1, .26); Q.touches.push(+v); if (Q.touches.length < q.melodie.length) return dessiner(); const juste = Q.touches.every((m, i) => m === q.melodie[i]); if (juste) D.noterEssai('oreille-melodie', { n: Math.max(D.essais()['oreille-melodie']?.n || 0, q.melodie.length) }); repondreQuestion('fini', juste); },
+  vue: v => { quitterBut(); if (v === 'chants' && E.vue === v && W.sous !== 'guide') W.sous = 'liste'; aller(v); }, stop: () => Metro.arreter(), fermer: () => $('#boite').close(),
+  aller: v => { const b = blocsSeance().find(x => x.id === v); if (!b?.vue) return ACTIONS.chrono(v); quitterBut(); if (v === 'theorie') { C.onglet = toutesLecons().some(x => !D.acquis()['lu-' + x.id]) ? 'cours' : 'cahier'; K.mode = 'accueil'; CO.lecon = null; } else if (v === 'oreille') C.onglet = 'oreille'; else if (v === 'style') C.onglet = 'gammes'; else if (W.sous !== 'guide') W.sous = 'liste'; aller(b.vue); },
   chrono: v => { if (E.chrono?.id === v) E.chrono = null; else { Metro.audio(); E.chrono = { id: v, fin: Date.now() + minutes(blocsSeance().find(x => x.id === v)) * 6e4 }; } dessiner(); },
   filtre: v => { E.filtre = v; dessiner(); }, nouveau: () => formChant(), coller: boiteColler, ouvrir: v => { E.demi = 0; E.instr = 'Ut'; boiteChant(v); }, modifier: () => formChant(E.ouvert),
   supprimer: () => { const id = E.ouvert, c = D.lire(id); D.supprimer(id); $('#boite').close(); dessiner(); dire('Supprimé : ' + c.titre, () => { D.ecrire(id, c); dessiner(); }); },
   statut: v => { const c = D.lire(E.ouvert); marquer(E.ouvert, v, c); boiteChant(E.ouvert); dessiner(); },
   avis: v => { const c = D.reviser(E.ouvert, v); $('#boite').close(); dessiner(); if (c) dire(c.titre + ' : ' + quand(c.revoir)); },
   demi: v => { E.demi = (E.demi + +v) % 12; boiteChant(E.ouvert); }, annuler: () => { E.annuler?.(); $('#bulle').hidden = true; },
-  onglet: v => { CO.lecon = null; changerJeu({ onglet: v }); }, doigts: v => { C.doigts = v; dessiner(); }, ton: v => changerJeu({ ton: +v }), pos: v => { C.pos = v === 'doux' ? v : +v; dessiner(); },
-  gaccord: v => { finLecture(); if (C.ga === v) C.ga = ''; else { C.ga = v; sonnerAccord(accordVu(v)); } dessiner(); $('.cd')?.scrollIntoView({ block: 'nearest' }); },
-  gk: v => { finLecture(); C.gk = +v; sonnerAccord(accordVu(C.ga)); dessiner(); }, gson: v => { finLecture(); sonnerAccord(accordVu(v)); },
-  g4: v => { C.g4 = +v === 1; C.ga = ''; finLecture(); dessiner(); }, gtout: () => { if (lecture) return finLecture(); if (Metro.etat.joue && C.actif) { Metro.arreter(); dessiner(); } lireAccord(0); $('.ecoute').textContent = texteLecture(); },
-  gdico: v => { const a = accordVu(v); Object.assign(X, { pc: a.pc, q: a.q, k: posVue(a), basse: '', file: null, retour: null }); changerJeu({ onglet: 'dico' }); scrollTo(0, 0); },
-  accord: v => { C.i = +v; const x = voix(C.ton)[C.i]; if (!Metro.etat.joue) { Metro.audio(); x.p.forEach(n => Metro.note(n.midi, 0, 1.8, .18)); } $('#jeu').innerHTML = zoneJeu(); },
+  onglet: v => { CO.lecon = CO.exo = null; X.page = 'accueil'; T.mode = ''; changerJeu({ onglet: v }); }, doigts: v => { C.doigts = v; dessiner(); }, ton: v => changerJeu({ ton: +v }), pos: v => { finLecture(); C.pos = v === 'doux' ? v : +v; C.gi = {}; dessiner(); },
+  gaccord: v => { finLecture(); if (C.ga === v) C.ga = ''; else { C.ga = v; sonnerAccord(accordVu(v), posVue(v)); if (v[0] === 'p') C.i = +v.slice(1); } dessiner(); $('.cd')?.scrollIntoView({ block: 'nearest' }); },
+  gk: v => { finLecture(); C.gk = +v; C.gi = {}; dessiner(); },
+  gpos: v => { const [cle, k] = v.split('-'); finLecture(); C.gi = { ...C.gi, [cle]: +k }; sonnerAccord(accordVu(cle), +k); dessiner(); },
+  gson: v => { const [cle, k] = v.split('-'); finLecture(); sonnerAccord(accordVu(cle), +k); },
+  gsuite: v => lire('suite', accordVu(v).notes.map((_, k) => [accordVu(v), k, v + '-' + k])),
+  gtout: () => enSuite() ? lire('tout', jeuSuite(C.ton).map(x => [x.a, x.k, x.cle, x.p, C.onglet === 'cours'])) : lire('tout', accordsVus().a.map((a, i) => [a, posVue('a' + i, a), 'a' + i])),
+  g4: v => { C.g4 = +v === 1; C.ga = ''; C.gi = {}; finLecture(); dessiner(); },
+  gdico: v => { const a = accordVu(v); Object.assign(X, { pc: a.pc, q: a.q, k: posVue(v, a), basse: '', file: null, retour: null, page: 'fiche' }); changerJeu({ onglet: 'dico' }); scrollTo(0, 0); },
+  xacc: v => { finLecture(); C.i = +v; if (!Metro.etat.joue) { const x = jeuSuite(C.ton)[C.i]; sonnerAccord(x.a, x.k, x.p); } $('#jeu').innerHTML = zoneJeu(); $(`#jeu [data-a=xacc][data-v="${v}"]`)?.focus({ preventScroll: true }); garderLecture(); },
+  xouvrir: v => { CO.exo = { id: v, vue: 'cercle' }; const t = TONS_ETUDE.find(x => !D.essais()[cleX(v, x)]?.n) ?? 0; Object.assign(C, { onglet: 'cours', prog: prog(v), sept: !!M.PROGRESSIONS[prog(v)].sept, change: '0', pos: 0, ton: t }); changerJeu({}); scrollTo(0, 0); },
+  xquitter: () => { CO.exo = null; changerJeu({}); scrollTo(0, 0); }, xvue: v => { CO.exo.vue = v; dessiner(); },
+  xgamme: v => { finLecture(); Metro.audio(); const t = Metro.maintenant + .05; M.gamme(M.TONS[C.ton], v).forEach((n, i) => Metro.note(n.midi, t + i * .34, .6, .26)); },
+  xencore: () => { const b = Math.max(40, Metro.r.bpm - 8); reglerMetro({ bpm: b }, false); if (Metro.etat.joue) Metro.arreter(); dessiner(); dire(`Refais-la plus lentement, à ${b}.`); },
+  xreussi: () => { const id = CO.exo.id, cle = cleX(id, C.ton), avant = tonsFaits(id); D.noterEssai(cle, { n: (D.essais()[cle]?.n || 0) + 1 }); const l = TONS_ETUDE, o = l.indexOf(C.ton), suite = [...l.slice(o + 1), ...l.slice(0, o)].find(t => !D.essais()[cleX(id, t)]?.n); if (suite === undefined && avant < 12) { ACTIONS.xquitter(); return dire('Les 12 tons sont réussis. Bravo.'); } changerJeu({ ton: suite ?? l[(o + 1) % 12] }); scrollTo(0, 0); dire('Réussi. Ton suivant : ' + M.TONS[C.ton].nom); },
   jouer: () => { finLecture(); if (Metro.etat.joue) { const a = C.actif; Metro.arreter(); if (a) return; } C.base = C.ton; C.i = 0; C.actif = true; Metro.demarrer(); },
   ecouter: () => { if (!C.ecoute || C.ecoute.rep) { const q = ['M', 'm', '7'][Math.floor(Math.random() * 3)]; C.ecoute = { acc: M.accord(M.TONS[Math.floor(Math.random() * 12)], 0, q), rep: null }; } Metro.audio(); M.position(C.ecoute.acc, 0).forEach(n => Metro.note(n.midi, 0, 2.4, .18)); dessiner(); },
-  repondre: v => { if (C.ecoute.rep) return; C.ecoute.rep = v; C.total++; if (v === C.ecoute.acc.q) C.bon++; dessiner(); },
+  repondre: v => { if (C.ecoute.rep) return; C.ecoute.rep = v; C.total++; const juste = v === C.ecoute.acc.q; if (juste) C.bon++; D.noterEssai('oreille-sept', O.suiteRep(D.essais()['oreille-sept'], juste)); dessiner(); },
   sous: v => { W.sous = v; W.conseil = W.aide = ''; if (v === 'gestes') { const g = Methode.gesteDuJour(D.gestes(), D.reglages().semestre); if (g) W.geste = g.id; reprendreGeste(); } dessiner(true); },
   atelier: v => ouvrirAtelier(v || E.ouvert), passage: v => { W.sel = +v; W.conseil = ''; dessiner(); },
   couper: () => { const c = D.lire(E.ouvert); D.ecrire(E.ouvert, { ...c, parties: Methode.decouper(c.notes) }); W.sel = 0; dessiner(true); },
@@ -615,7 +949,7 @@ const ACTIONS = {
     W.conseil = v === 'facile' ? (n.e === 7 ? 'Passage solide. Bravo.' : `Marche suivante : ${Methode.MARCHES[n.e].toLowerCase()}.`) : v === 'tendu' ? 'Même marche demain, plus doucement et plus lentement.' : 'Prends seulement la moitié du passage, une main à la fois.'; const c = D.lire(E.ouvert), i = Methode.prochain(c.parties, D.jour()); if (i >= 0 && c.parties[i].v !== D.jour()) W.sel = i; dessiner(true); dire(W.conseil); },
   hasard: () => { const l = D.lire(E.ouvert).parties, i = Math.floor(Math.random() * l.length); W.aide = ''; W.conseil = `Pars directement du passage ${i + 1} : ${l[i].n}`; W.sel = i; dessiner(); },
   filer: () => { W.aide = W.aide === 'filer' ? '' : 'filer'; W.conseil = ''; dessiner(); },
-  arrets: v => { D.ecrire(E.ouvert, { ...D.lire(E.ouvert), filage: { d: D.jour(), a: +v } }); W.aide = ''; W.conseil = +v ? 'Marque « difficile » le passage où tu t’es arrêté.' : 'Sans arrêt : tu peux accompagner avec ce chant.'; dessiner(); },
+  arrets: v => { D.ecrire(E.ouvert, { ...D.lire(E.ouvert), sa: D.lire(E.ouvert).sa || +v === 0, filage: { d: D.jour(), a: +v } }); W.aide = ''; W.conseil = +v ? 'Marque « difficile » le passage où tu t’es arrêté.' : 'Sans arrêt : tu peux accompagner avec ce chant.'; dessiner(); },
   culteoter: v => ecrireCulte({ ids: D.culte().ids.filter(x => x !== v) }), versregle: () => { W.sous = 'methode'; aller('chants'); }, versculte: () => { W.sous = 'culte'; aller('chants'); }, allure: v => clicSimple(+v),
   geste: v => { W.geste = v; reprendreGeste(); dessiner(true); }, gmain: v => { W.main = v; reprendreGeste(); dessiner(); }, gbpm: v => { W.bpm = Math.min(160, Math.max(20, W.bpm + +v)); if (Metro.etat.joue) Metro.regler({ bpm: W.bpm }); $('#g-bpm').textContent = W.bpm; }, gecoute: ecouterGeste, gmetro: () => { if (Metro.etat.joue) Metro.arreter(); else clicSimple(W.bpm); },
   gavis: v => { const g = leGeste(); if (Metro.etat.joue) Metro.arreter(); if (v === 'facile') { D.noterGeste(Methode.cleGeste(g.id, W.main), W.bpm); const fait = W.bpm >= g.but, autre = W.main === 'D' ? 'G' : 'D', a = (D.gestes()[Methode.cleGeste(g.id, autre)]?.b || 0) >= g.but;
@@ -623,30 +957,40 @@ const ACTIONS = {
     else { W.bpm = Math.max(20, W.bpm - (v === 'tendu' ? 6 : 12)); W.aide = v === 'tendu' ? `Reviens à ${W.bpm}. Continue à jouer et laisse tomber l’épaule, le coude, le poignet.` : 'Plus petit : ' + g.petits; } dessiner(); },
   activite: v => formActivite(v), actoter: () => { const id = $('#factivite').dataset.v, a = D.lire(id); D.supprimer(id); $('#boite').close(); dessiner(); dire('Activité supprimée', () => { D.ecrire(id, a); dessiner(); }); },
   nouvelexo: () => formChant(null, { titre: '', type: 'Exercice', ton: '', lien: '', notes: '', frequence: 0 }),
-  lecon: v => { if (C.onglet !== 'cours') { C.onglet = 'cours'; if (E.vue !== 'cercle') { CO.lecon = v; return aller('cercle'); } } CO.lecon = v; dessiner(true); }, coursliste: () => { CO.lecon = null; dessiner(true); },
+  lecon: v => { CO.exo = null; if (C.onglet !== 'cours') { C.onglet = 'cours'; if (E.vue !== 'cercle') { CO.lecon = v; return aller('cercle'); } } CO.lecon = v; dessiner(true); }, coursliste: () => { CO.lecon = CO.exo = null; dessiner(true); },
   coursexo: v => { C.onglet = 'cahier'; K.fam = v; K.mode = 'famille'; dessiner(true); },
   sbajout: () => { const l = blocsSeance(); garderBlocs([...l, { id: 'p-' + Date.now().toString(36), t: 'Mon bloc', min: 10 }]); dessiner(); $(`#sb-t-${l.length}`)?.focus(); },
   sboter: v => { const l = blocsSeance(); if (l.length < 2) return dire('Garde au moins un bloc'); l.splice(+v, 1); garderBlocs(l); dessiner(); },
   sbmonter: v => { const l = blocsSeance(), i = +v; [l[i - 1], l[i]] = [l[i], l[i - 1]]; garderBlocs(l); dessiner(); },
   sbdefaut: () => { D.ecrire('reglages', { ...D.reglages(), blocs: [] }); dessiner(); },
   garderton: v => { D.ecrire(E.ouvert, { ...D.lire(E.ouvert), ton: v }); boiteChant(E.ouvert); dessiner(); },
-  tajout: () => { if (T.liste.length < 24) T.liste.push(NOTES_TON[T.racine] + T.q); dessiner(); }, tote: v => { T.liste.splice(v, 1); dessiner(); }, tvide: () => { T.liste = []; dessiner(); }, tvoir: v => { C.onglet = 'accords'; changerJeu({ ton: +v }); scrollTo(0, 0); },
-  dnote: v => { X.pc = +v; X.k = 0; X.basse = ''; sonner(); dessiner(); }, dgenre: v => { X.q = v; X.k = 0; X.basse = ''; sonner(); dessiner(); }, dpos: v => { X.k = +v; sonner(); dessiner(); }, decoute: v => sonner(v === 'arpege'),
-  voiraccord: v => { const a = A.lire(v); if (!a) return; Object.assign(X, { pc: a.pc, q: a.q, k: 0, basse: a.basse === null ? '' : String(a.basse), file: null, retour: E.ouvert, atelier: W.sous === 'atelier' && !$('#boite').open }); C.onglet = 'dico'; $('#boite').close(); aller('cercle'); sonner(); if (!a.exact) dire('Accord simplifié : ' + A.faire(a.pc, a.q).nom); },
+  tajout: () => { if (T.liste.length < 24) T.liste.push(NOTES_TON[T.racine] + T.q); dessiner(); }, tote: v => { T.liste.splice(v, 1); dessiner(); }, tvide: () => { T.liste = []; dessiner(); }, tvoir: v => { C.onglet = 'accords'; T.mode = ''; changerJeu({ ton: +v }); scrollTo(0, 0); }, tplus: v => { T.liste.push(...v.split(' ')); T.liste = T.liste.slice(0, 24); dessiner(); },
+  tgamme: v => { T.ton = parseInt(v, 10); T.mineur = v.endsWith('m'); T.mode = 'gamme'; dessiner(true); }, tretour: () => { T.mode = ''; dessiner(true); }, toreille: () => { Object.assign(T, { mode: 'oreille', pas: 0, repos: null, mineur: false }); dessiner(true); },
+  tpas: v => { T.pas = +v; dessiner(); }, trepos: v => { T.repos = +v; Metro.audio(); Metro.note(+v, 0, 1.8, .28); dessiner(); }, tgenre: v => { T.mineur = v === 'm'; dessiner(); }, tjoue: v => { const { pc, q } = deux(v); sonnerAccord(A.faire(pc, q), 0); },
+  tecoute: () => { Metro.audio(); const t = Metro.maintenant + .05; M.gamme(T.mineur ? M.TONS.find(x => x.pc === M.degre(M.TONS[T.ton], 5).pc) : M.TONS[T.ton], T.mineur ? 'mineureN' : 'majeure').forEach((n, i) => Metro.note(n.midi, t + i * .36, .7, .26)); },
+  dnote: v => { X.pc = +v; X.k = 0; X.basse = ''; if (X.page === 'fiche') sonner(); dessiner(); }, dgenre: v => { const haut = X.page !== 'fiche'; X.q = v; X.k = 0; X.basse = ''; X.page = 'fiche'; sonner(); dessiner(haut); },
+  dpage: v => { X.page = v; X.app = null; dessiner(true); }, dgalerie: v => { X.page = 'galerie'; dessiner(true); $('#fam-' + v)?.scrollIntoView(); }, dvoir: v => { Object.assign(X, deux(v), { k: 0, basse: '', page: 'fiche', app: null, retour: null }); sonner(); dessiner(true); },
+  apprendre: v => { const d = accordsDuJour(); if (!v) D.ecrire('accjour', d); const reste = d.l.filter(k => !d.fait.includes(k)); X.app = { l: v ? [v] : reste.length ? reste : d.l, i: 0, pas: 0, touches: [], verdict: null }; X.page = 'apprendre'; dessiner(true); sonnerApp(); direSeul('app-0-0'); },
+  appson: () => sonnerApp(), apppas: () => { X.app.pas++; X.app.touches = []; X.app.verdict = null; dessiner(true); if (X.app.pas < 3) sonnerApp(); direSeul(`app-${X.app.i}-${X.app.pas}`); }, appquitter: () => { const seul = X.app.l.length === 1; X.app = null; X.page = seul ? 'fiche' : 'accueil'; dessiner(true); },
+  apptouche: v => { const Y = X.app, n = A.faire(...Object.values(deux(Y.l[Y.i]))).notes.length; v = +v; Metro.audio(); Metro.note(v, 0, 1.3, .24); const k = Y.touches.indexOf(v); if (k >= 0) Y.touches.splice(k, 1); else if (Y.touches.length < n) Y.touches.push(v); dessiner(); }, appeffacer: () => { X.app.touches = []; dessiner(); },
+  appvalider: () => { const Y = X.app, k = Y.l[Y.i], juste = A.juger(k + '-0', Y.touches); Y.verdict = juste; if (A.nbPos(deux(k).q) > 1) D.noterExo(k + '-0', juste, D.jour(), 'dico'); if (juste) { const d = accordsDuJour(); if (d.l.includes(k) && !d.fait.includes(k)) D.ecrire('accjour', { ...d, fait: [...d.fait, k] }); } sonnerApp(true); dessiner(); $('.deux')?.scrollIntoView({ block: 'nearest' }); },
+  appvoir: () => { Object.assign(X.app, { pas: 0, touches: [], verdict: null }); dessiner(true); }, appencore: () => { Object.assign(X.app, { touches: [], verdict: null }); dessiner(); },
+  appsuite: () => { const Y = X.app; if (++Y.i < Y.l.length) { Object.assign(Y, { pas: 0, touches: [], verdict: null }); dessiner(true); sonnerApp(); direSeul(`app-${Y.i}-0`); } else { const seul = Y.l.length === 1; X.app = null; X.page = seul ? 'fiche' : 'accueil'; dessiner(true); dire(seul ? 'Accord appris' : 'Accords du jour finis'); } }, dpos: v => { X.k = +v; sonner(); dessiner(); }, decoute: v => sonner(v === 'arpege'),
+  voiraccord: v => { const a = A.lire(v); if (!a) return; Object.assign(X, { pc: a.pc, q: a.q, k: 0, basse: a.basse === null ? '' : String(a.basse), file: null, page: 'fiche', retour: E.ouvert, atelier: W.sous === 'atelier' && !$('#boite').open }); C.onglet = 'dico'; $('#boite').close(); aller('cercle'); sonner(); if (!a.exact) dire('Accord simplifié : ' + A.faire(a.pc, a.q).nom); },
   retourchant: () => { const atelier = X.atelier; X.atelier = false; if (atelier) { X.file = null; ouvrirAtelier(X.retour); X.retour = null; return; } const id = X.retour; X.retour = null; X.file = null; W.sous = 'liste'; aller('chants'); boiteChant(id); },
   travailler: () => { const dem = E.demi, vus = new Set(), f = []; for (const s of accordsDe(D.lire(E.ouvert).notes)) { const a = A.lire(M.transposer(s, dem, false)); if (!a || vus.has(a.pc + a.q)) continue; vus.add(a.pc + a.q); for (let k = 0; k < A.nbPos(a.q); k++) f.push([A.cle(a.pc, a.q, k), 'poser']); } if (!f.length) return; X.retour = E.ouvert; $('#boite').close(); C.onglet = 'dico'; E.vue = 'cercle'; defi(f.slice(0, 24)); },
   defi: () => defi(serieAccords()), defiun: () => defi(Array.from({ length: A.nbPos(X.q) }, (_, k) => [A.cle(X.pc, X.q, k), 'poser'])),
   touche: v => { v = +v; Metro.audio(); Metro.note(v, 0, 1.3, .24); if (X.verdict !== null || X.x.type === 'nommer') return; const k = X.touches.indexOf(v); if (k >= 0) X.touches.splice(k, 1); else if (X.touches.length < X.x.p.length) X.touches.push(v); dessiner(); },
   note: v => { Metro.audio(); Metro.note(+v, 0, 1.5, .26); }, dindice: () => { X.indice = true; dessiner(); }, deffacer: () => { X.touches = []; dessiner(); }, dvalider: () => juge(A.juger(X.x.cle, X.touches)), dchoix: v => { X.choisi = v; juge(v === X.x.cle.split('-').slice(0, 2).join('-')); },
-  dsuivant: () => { if (++X.i < X.file.length) { poserAccord(); dessiner(true); } else { const n = X.file.length, b = X.bons; X.file = null; dessiner(true); dire(`Série finie : ${b} sur ${n}`); } }, dquitter: () => { X.file = null; dessiner(true); },
-  serie: () => lancer(faireSerie(), true), famille: v => { K.fam = v; K.mode = 'famille'; dessiner(true); }, kretour: () => { K.mode = K.mode === 'exo' && !K.serie ? 'famille' : 'accueil'; dessiner(true); },
+  dsuivant: () => { if (++X.i < X.file.length) { poserAccord(); dessiner(true); } else { const n = X.file.length, b = X.bons; X.file = null; if (E.but) ACTIONS.but(E.but); else dessiner(true); dire(`Série finie : ${b} sur ${n}`); } }, dquitter: () => { X.file = null; if (E.but) ACTIONS.but(E.but); else dessiner(true); },
+  serie: () => lancer(faireSerie(), true), famille: v => { K.fam = v; K.mode = 'famille'; dessiner(true); }, kretour: () => { if (E.but && K.mode === 'exo') return ACTIONS.but(E.but); K.mode = K.mode === 'exo' && !K.serie ? 'famille' : 'accueil'; dessiner(true); },
   exo: v => lancer([[v, false]], false), variante: () => { const f = Cahier.F.find(x => x.id === K.fam); lancer([[Cahier.TOUS.filter(e => e.f === f)[Math.floor(Math.random() * f.ex.length)].cle, true]], false); },
   point: v => { if (K.verdict !== null) { const m = 55 + ((+v * 7 % 12) - 7 + 12) % 12; Metro.audio(); Metro.note(m, 0, 1.4, .25); return; } v = +v; const x = K.x, k = K.choix.indexOf(v);
     if (!x.ordre && k >= 0) K.choix.splice(k, 1); else if (K.choix.length < x.rep.length) K.choix.push(v); Metro.audio(); Metro.note(55 + ((v * 7 % 12) - 7 + 12) % 12, 0, 1, .22); dessiner(); },
   effacer: () => { K.choix.pop(); dessiner(); },
-  valider: () => { K.verdict = Cahier.juger(K.x, K.choix); K.a = 0; if (K.verdict) K.bons++; if (!K.repris) D.noterExo(K.x.cle, K.verdict); if (!K.verdict && K.serie && !K.repris) K.file.push([K.x.cle, true, true]); dessiner(); $('#suite')?.scrollIntoView({ block: 'nearest' }); },
+  valider: () => { K.verdict = Cahier.juger(K.x, K.choix); K.a = 0; if (K.verdict) K.bons++; if (!K.repris) D.noterExo(K.x.cle, K.verdict); if (!K.verdict && K.serie && !K.repris) K.file.push([K.x.cle, true, true]); dessiner(); $('#suite')?.scrollIntoView({ block: 'nearest' }); direSeul('exo-' + K.i); },
   kecoute: () => jouerExo(), kaccord: v => { K.a = +v; Metro.audio(); K.x.joue.accords[K.a].forEach(n => Metro.note(n.midi, 0, 1.8, .16)); dessiner(); },
-  suivant: () => { if (++K.i < K.file.length) { poser(); dessiner(true); } else { const s = K.serie; K.mode = s ? 'accueil' : 'famille'; dessiner(true); if (s) dire(`Série finie : ${K.bons} sur ${K.file.length}`); } },
+  suivant: () => { if (++K.i < K.file.length) { poser(); dessiner(true); } else { const s = K.serie; K.mode = s ? 'accueil' : 'famille'; if (E.but) ACTIONS.but(E.but); else dessiner(true); if (s) dire(`Série finie : ${K.bons} sur ${K.file.length}`); } },
   metro: () => { if (Metro.etat.joue) Metro.arreter(); else { C.actif = false; Metro.demarrer(); } }, bpm: v => { reglerMetro({ bpm: Metro.r.bpm + +v }, false); majBpm(); }, taper: () => { Metro.taper(); reglerMetro({}, false); },
   accent: v => { const a = [...Metro.r.accents]; a[v] = (a[v] + 2) % 3; reglerMetro({ accents: a }); }, rythme: v => reglerMetro(RYTHMES[v][1]), mien: v => reglerMetro(D.lire(v).metro),
   garder: () => ouvrirBoite(`<form id="fgarder"><h2 style="margin-top:0">Garder ce réglage</h2><label class="champ">Nom<input id="g-nom" required maxlength="40" placeholder="Reggae du dimanche"></label><div class="l" style="margin-top:16px"><button class="b" type="submit">Garder</button><button class="b c" type="button" data-a="fermer">Annuler</button></div></form>`),
@@ -679,6 +1023,9 @@ document.addEventListener('change', e => {
   if (t.dataset.c === 'bloc') { D.noter(v, minutes(blocsSeance().find(b => b.id === v)), t.checked); if (E.chrono?.id === v) E.chrono = null; dessiner(); }
   else if (t.dataset.c === 'su') { const c = D.lire(v); marquer(v, t.checked ? 'Su' : 'En cours', c); dessiner(); if (t.checked) dire('Su. ' + quand(D.lire(v).revoir)); }
   else if (t.dataset.c === 'acquis') { D.cocher(v, t.checked); const o = [...document.querySelectorAll('details')].map(d => d.open); dessiner(); document.querySelectorAll('details').forEach((d, i) => { d.open = o[i]; }); }
+  else if (t.dataset.c === 'voix') { D.ecrire('reglages', { ...D.reglages(), voix: t.checked }); dessiner(); }
+  else if (t.id === 'x-ton') changerJeu({ ton: +t.value });
+  else if (t.dataset.c === 'etape') { D.noterEssai(v, { n: t.checked ? 1 : 0 }); dessiner(); }
   else if (t.dataset.c === 'dur') { D.noterPartie(E.ouvert, W.sel, { d: t.checked }); dessiner(); }
   else if (t.id === 'i-fichier') { const f = t.files[0]; if (f && f.size < 5e6) f.text().then(x => { $('#i-texte').value = x; }); else if (f) $('#i-err').textContent = 'Ce fichier est trop gros pour une sauvegarde.'; }
   else if (t.dataset.sb) { const l = blocsSeance(), b = l[+t.dataset.i]; if (!b) return; if (t.dataset.sb === 't') { if (!t.value.trim()) return dessiner(); b.t = t.value.trim().slice(0, 40); } else b.min = Math.min(240, Math.max(1, Math.round(+t.value) || 10)); garderBlocs(l); dessiner(); }
@@ -720,6 +1067,7 @@ D.suivre(quoi => { if (quoi === 'etat') { const s = $('#sauve'); if (s) s.textCo
 // Installation et mode hors ligne : seulement hors de Claude, sur une adresse web.
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); E.invite = e; if (E.vue === 'parcours') dessiner(); });
 if (!DANS_CLAUDE && location.protocol.startsWith('http') && navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(() => {});
+addEventListener('pagehide', () => { if (LU.cle) Voix.arreter(); });
 D.charger(); if (window.MES_DONNEES) D.importer(JSON.stringify(window.MES_DONNEES)); if (D.reglages().metro) Metro.regler(D.reglages().metro);
 lireAdresse(); dessiner(); D.relier();
 }
