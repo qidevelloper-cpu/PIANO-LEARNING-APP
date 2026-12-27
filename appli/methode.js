@@ -18,7 +18,7 @@ const Methode = (() => {
   }
   // Feuille copiée d'un site : accords écrits au-dessus des paroles. Rend « [Sol]paroles ». Un texte déjà entre crochets ne change pas.
   const ACCORD = /^(do|r[eé]|mi|fa|sol|la|si|[A-G])(#|b|♯|♭)?(m|maj|min|dim|aug|sus|add|°|ø|\+|\d|[()#b♯♭])*(\/(do|r[eé]|mi|fa|sol|la|si|[A-G])(#|b|♯|♭)?)?$/i;
-  const SECTION = /^(couplet|refrain|pont|intro|introduction|fin|strophe|verset|chorus)\b/i;
+  const SECTION = /^(couplet|refrain|pont|intro|introduction|fin|final|strophe|verset|chorus|verse|bridge|outro|coda|interlude|instrumental|pré-?refrain|pre-?chorus)\b/i;
   function crochets(texte) {
     const T = String(texte); if (T.includes('[')) return T;
     const L = T.replace(/\t/g, '    ').split('\n').map(l => l.trimEnd()), estAccords = l => !!l.trim() && l.trim().split(/\s+/).every(m => ACCORD.test(m)), sortie = [];
@@ -143,6 +143,6 @@ const Methode = (() => {
     ['Sans pédale d’abord', 'Apprends sans pédale. Ajoute-la à la fin, en la changeant à chaque accord.', 'Les accords restent clairs dans une salle qui résonne.', 91],
     ['Commence à froid', 'Joue un chant connu dès que tu t’assois, sans échauffement.', 'Au culte, personne ne t’attend pendant que tu t’échauffes.', 111]
   ];
-  return { MARCHES, REGLES, GESTES, DOIGTES, crochets, decouper, accordsDuPassage, parMesures, part, prochain, seance, routine, allure, cleGeste, acquisGeste, gesteDuJour, doigts };
+  return { MARCHES, REGLES, GESTES, DOIGTES, ACCORD, SECTION, crochets, decouper, accordsDuPassage, parMesures, part, prochain, seance, routine, allure, cleGeste, acquisGeste, gesteDuJour, doigts };
 })();
 if (typeof module !== 'undefined') module.exports = Methode;

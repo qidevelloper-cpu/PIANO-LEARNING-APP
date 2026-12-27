@@ -213,7 +213,7 @@ function listeChants() {
 function vueChants() {
   const t = D.chants(), n = t.filter(c => c.statut === 'Su').length;
   return `<h1>À apprendre</h1>${ongletsTravail()}<p style="margin:14px 0 16px">${t.length ? `<b>${n}</b> su${n > 1 ? 's' : ''} sur <b>${t.length}</b>. Coche quand tu sais jouer.` : 'Chants, morceaux et vidéos que tu choisis toi-même.'}</p>
-  <div class="l"><button class="b" data-a="nouveau">Ajouter un chant</button><button class="b" data-a="nouvelexo">Ajouter un exercice</button><button class="b c" data-a="coller">Coller une liste</button></div>
+  <div class="l"><button class="b" data-a="nouveau">Ajouter un chant</button><button class="b" data-a="nouvelexo">Ajouter un exercice</button><button class="b c" data-a="coller">Coller une liste</button></div><button class="b v large" data-a="pdfchoisir">Ajouter un chant depuis un PDF</button><p class="petit" style="margin-top:6px">L’appli lit les accords et les paroles du PDF.</p>
   <input id="cherche" type="search" placeholder="Chercher un titre" aria-label="Chercher un titre" value="${h(E.cherche)}" style="margin:14px 0 8px">
   <div class="filtres" role="group" aria-label="Filtrer">${FILTRES.map(([v, x]) => `<button data-a="filtre" data-v="${v}" aria-pressed="${E.filtre === v}">${x}</button>`).join('')}</div><div id="liste">${listeChants()}</div>`;
 }
@@ -899,7 +899,11 @@ const allerCercle = n => { C.sept = false; Object.assign(C, n); E.vue = 'cercle'
 // Écrans d'un chant (progression, idées, écoute du piano) : voir ecrans-chant.js.
 const Chant = EcransChant({ D, M, A, E, W, h, $, seg, jauge, options, avecVoix, dessiner: x => dessiner(x), dire: t => dire(t), aller: v => aller(v), eveil, liste: () => vueChants(), silence: () => { finLecture(); if (LU.cle) Voix.arreter(); if (Metro.etat.joue) Metro.arreter(); } });
 
+// Chants ajoutés depuis un PDF : voir ecrans-pdf.js.
+const Pdf = EcransPdf({ D, h, $, options, dire: t => dire(t), dessiner: () => dessiner(), ouvrirBoite: x => ouvrirBoite(x), tons: TONS_LISTE, ouvrir: id => ACTIONS.ouvrir(id) });
+
 const ACTIONS = {
+  ...Pdf.actions,
   ...Chant.actions,
   dire: v => { if (LU.cle === v) return Voix.arreter(); finLecture(); Chant.stop(); if (Metro.etat.joue && !W.marche) Metro.arreter(); LU.cle = v; LU.i = -1; const z = zoneLue(); if (!z) { LU.cle = null; return; } Voix.etat.vitesse = D.reglages().allure; Voix.lire(couperZone(z).map(p => p.t)); },
   vfin: () => Voix.arreter(), vpause: () => Voix.pause(), vpas: v => Voix.aller(+v), vdebit: v => { D.ecrire('reglages', { ...D.reglages(), allure: +v }); Voix.vitesse(+v); },
@@ -1024,7 +1028,7 @@ document.addEventListener('input', e => {
   else if (t.closest('#fchant') && !t.closest('#fchant').dataset.v) try { localStorage.setItem('touche-brouillon', JSON.stringify(lireForm())); } catch { /* brouillon non gardé */ }
 });
 document.addEventListener('change', e => {
-  const t = e.target, v = t.dataset.v; if (Chant.change(t)) return;
+  const t = e.target, v = t.dataset.v; if (Chant.change(t) || Pdf.change(t)) return;
   if (t.dataset.c === 'bloc') { D.noter(v, minutes(blocsSeance().find(b => b.id === v)), t.checked); if (E.chrono?.id === v) E.chrono = null; dessiner(); }
   else if (t.dataset.c === 'su') { const c = D.lire(v); marquer(v, t.checked ? 'Su' : 'En cours', c); dessiner(); if (t.checked) dire('Su. ' + quand(D.lire(v).revoir)); }
   else if (t.dataset.c === 'acquis') { D.cocher(v, t.checked); const o = [...document.querySelectorAll('details')].map(d => d.open); dessiner(); document.querySelectorAll('details').forEach((d, i) => { d.open = o[i]; }); }
@@ -1054,6 +1058,7 @@ document.addEventListener('submit', e => {
     if (!D.ecrire(id, { statut: 'À apprendre', cree: D.jour(), ...(D.lire(id) || {}), ...n })) { $('#f-err').textContent = 'Écris un titre.'; $('#f-titre').focus(); return; }
     if (!f.dataset.v) try { localStorage.removeItem('touche-brouillon'); } catch { /* rien à effacer */ }
     E.demi = 0; $('#boite').close(); dessiner(); dire('Enregistré : ' + D.lire(id).titre);
+  } else if (f.id === 'fpdf') { Pdf.enregistrer();
   } else if (f.id === 'factivite') {
     const id = f.dataset.v || D.nouvelId('act-'), ok = D.ecrire(id, { ...(D.lire(id) || {}), date: $('#a-date').value, type: $('#a-type').value, min: +$('#a-min').value || 0, chant: $('#a-chant').value, note: $('#a-note').value.trim() });
     if (!ok) return; $('#boite').close(); dessiner(); dire('Activité notée');
