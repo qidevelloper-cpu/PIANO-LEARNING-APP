@@ -17,6 +17,11 @@ const Donnees = (() => {
   function lien(s) { try { const u = new URL(texte(s, 500).trim()); return u.protocol === 'https:' || u.protocol === 'http:' ? u.href : ''; } catch { return ''; } }
 
   // Contrôle chaque document lu : sauvegarde collée, compte ou stockage local.
+  // Idées gardées pour un chant : accords de passage, arpège de chaque main, phrases de fin de passage.
+  function ideesPropres(d) {
+    const l = x => (Array.isArray(x) ? x : []).filter(y => estObjet(y) && typeof y.s === 'string' && y.s.length <= 400), arp = (x, ok) => ok.includes(x) ? x : ''; d = estObjet(d) ? d : {};
+    return { pa: l(d.pa).filter(x => /^[^<>&"]{1,14}$/.test(x.a)).slice(0, 80).map(x => ({ s: x.s, i: entier(x.i, 0, 60, 0), a: x.a })), g: arp(d.g, ['calme', 'berceuse']), d: arp(d.d, ['monte', 'brise']), ph: l(d.ph).filter(x => ['monte', 'descend', 'question', 'tourne'].includes(x.f)).slice(0, 40).map(x => ({ s: x.s, f: x.f })) };
+  }
   function propre(id, d) {
     if (!estObjet(d) || !/^[a-z0-9-]{1,60}$/.test(id) || id === '__proto__') return null;
     const maj = entier(d.maj, 0, 9e15, 0);
@@ -27,6 +32,7 @@ const Donnees = (() => {
         lien: lien(d.lien), notes: texte(d.notes, 8000), niveau: entier(d.niveau, 0, 6, 0), frequence: entier(d.frequence, 0, 365, 0),
         vu: estJour(d.vu) ? d.vu : '', revoir: estJour(d.revoir) ? d.revoir : '', fois: entier(d.fois, 0, 1e5, 0),
         tempo: d.tempo ? entier(d.tempo, 20, 300, 0) : 0, filage: estObjet(d.filage) && estJour(d.filage.d) ? { d: d.filage.d, a: entier(d.filage.a, 0, 3, 0) } : null,
+        temps: [1, 2, 3, 4, 8].includes(d.temps) ? d.temps : 4, idees: ideesPropres(d.idees), ecoute: estObjet(d.ecoute) && estJour(d.ecoute.j) ? { j: d.ecoute.j, s: texte(d.ecoute.s, 60), ok: entier(d.ecoute.ok, 0, 200, 0), n: entier(d.ecoute.n, 1, 200, 1), t: texte(d.ecoute.t, 80) } : null,
         sa: !!d.sa || (estObjet(d.filage) && d.filage.a === 0),
         parties: (Array.isArray(d.parties) ? d.parties : []).filter(p => estObjet(p) && texte(p.n, 60).trim()).slice(0, 40).map(p => ({ n: texte(p.n, 60).trim(), x: entier(p.x, 1, 99, 1), d: !!p.d, e: entier(p.e, 0, 7, 0), v: estJour(p.v) ? p.v : '' })),
         cree: estJour(d.cree) ? d.cree : jour() };
@@ -36,7 +42,7 @@ const Donnees = (() => {
       if (estObjet(d.jours)) for (const [k, v] of Object.entries(d.jours)) if (/^\d\d$/.test(k) && estObjet(v)) jours[k] = { fait: (Array.isArray(v.fait) ? v.fait : []).filter(x => typeof x === 'string').slice(0, 9), min: entier(v.min, 0, 1440, 0) };
       return { maj, jours };
     }
-    if (id === 'reglages') return { maj, duree: [30, 60, 120].includes(d.duree) ? d.duree : 60, semestre: entier(d.semestre, 0, 5, 0), semaine: entier(d.semaine, 0, 25, 0), voix: !!d.voix, debit: [.8, 1, 1.2].includes(d.debit) ? d.debit : 1, metro: estObjet(d.metro) ? d.metro : null,
+    if (id === 'reglages') return { maj, duree: [30, 60, 120].includes(d.duree) ? d.duree : 60, semestre: entier(d.semestre, 0, 5, 0), semaine: entier(d.semaine, 0, 25, 0), voix: !!d.voix, essai: !!d.essai, allure: [1, 1.5, 2].includes(d.allure) ? d.allure : 2, metro: estObjet(d.metro) ? d.metro : null,
       blocs: (Array.isArray(d.blocs) ? d.blocs : []).filter(b => estObjet(b) && /^[a-z0-9-]{1,20}$/.test(b.id) && texte(b.t, 40).trim()).slice(0, 9).map(b => ({ id: b.id, t: texte(b.t, 40).trim(), min: entier(b.min, 1, 240, 10), note: texte(b.note, 120) })) };
     if (id.startsWith('act-')) return estJour(d.date) ? { maj, date: d.date, type: ACTIVITES.includes(d.type) ? d.type : 'Autre', min: entier(d.min, 0, 600, 0), note: texte(d.note, 500), chant: /^chant-[a-z0-9]{1,40}$/.test(d.chant) ? d.chant : '' } : null;
     if (id === 'cours') {

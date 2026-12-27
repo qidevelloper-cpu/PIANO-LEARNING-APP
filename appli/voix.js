@@ -1,7 +1,7 @@
 // Lecture à voix haute avec la voix du téléphone. Aucun texte ne part sur internet par l'appli.
 const Voix = (() => {
   const S = typeof speechSynthesis !== 'undefined' && typeof SpeechSynthesisUtterance !== 'undefined' ? speechSynthesis : null;
-  const etat = { joue: false, pause: false, i: 0, total: 0, vitesse: 1, erreur: '' };
+  const etat = { joue: false, pause: false, i: 0, total: 0, vitesse: 2, erreur: '' };
   let phrases = [], jeton = 0, garde = null, abonne = () => {};
 
   /* Texte prononçable : « Lam7 » se dit « La mineur sept », « ii V I » se dit « deux, cinq, un ». */
@@ -30,7 +30,8 @@ const Voix = (() => {
   // Pause : sur Android la vraie pause est peu fiable. On coupe, puis on reprend au début de la phrase.
   function pause() { if (!etat.total) return; if (etat.pause) return dire(etat.i); jeton++; clearTimeout(garde); S.cancel(); etat.pause = true; abonne(); }
   const aller = d => { if (etat.total) dire(Math.min(etat.total - 1, Math.max(0, etat.i + d))); };
-  function vitesse(v) { etat.vitesse = [.8, 1, 1.2].includes(v) ? v : 1; if (etat.joue && !etat.pause) dire(etat.i); else abonne(); }
-  return { dispo: !!S, etat, prononcer, decouper, lire, arreter, pause, aller, vitesse, suivre: f => { abonne = f; } };
+  const VITESSES = [1, 1.5, 2];
+  function vitesse(v) { etat.vitesse = VITESSES.includes(v) ? v : 2; if (etat.joue && !etat.pause) dire(etat.i); else abonne(); }
+  return { dispo: !!S, etat, VITESSES, prononcer, decouper, lire, arreter, pause, aller, vitesse, suivre: f => { abonne = f; } };
 })();
 if (typeof module !== 'undefined') module.exports = Voix;

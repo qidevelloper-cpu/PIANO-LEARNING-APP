@@ -55,6 +55,8 @@ const Metro = (() => {
     });
   }
 
+  const clic = fort => { audio(); bip(ctx.currentTime, fort ? 2 : 1); };
+
   // Place de chaque subdivision dans le temps. Le swing retarde la seconde croche.
   function places() {
     const s = r.swing / 100;
@@ -115,7 +117,7 @@ const Metro = (() => {
     emettre('etat');
   }
   const nomTempo = b => b < 45 ? 'Très lent' : b < 66 ? 'Lent' : b < 80 ? 'Calme' : b < 108 ? 'Modéré' : b < 132 ? 'Allant' : b < 168 ? 'Vif' : 'Très vif';
-  return { etat, regler, demarrer, arreter, taper, note, audio, nomTempo, DEFAUT, get r() { return r; }, get maintenant() { return ctx ? ctx.currentTime : 0; },
+  return { etat, regler, demarrer, arreter, taper, note, clic, audio, nomTempo, DEFAUT, get r() { return r; }, get maintenant() { return ctx ? ctx.currentTime : 0; },
     sur: (k, f) => { abonnes[k].add(f); return () => abonnes[k].delete(f); } };
 })();
 if (typeof module !== 'undefined') module.exports = Metro;

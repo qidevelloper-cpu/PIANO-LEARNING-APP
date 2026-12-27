@@ -100,6 +100,15 @@ body[data-vue=chants] main .b.c{background:#fff}
 .pt{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin-top:5px}.pt button{background:var(--clair);border-radius:10px;min-height:44px;font-weight:750;font-size:14.5px;padding:0}.pt button[aria-pressed=true]{background:var(--noir);color:#fff}.pt.cinq-p{grid-auto-flow:row;grid-template-columns:repeat(3,1fr)}.racine{font-size:15px;font-weight:600;margin:8px 0}.racine::before{content:'';display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--noir);margin-right:7px}
 .cd{scroll-margin:90px;grid-column:1/-1;background:#fff;border:3px solid var(--noir);border-radius:16px;padding:12px}.cd .gros{font-size:30px;font-weight:900}.tr{display:grid;grid-template-columns:1fr minmax(0,156px);gap:12px;align-items:center;padding:10px 4px;border-top:1.5px solid var(--clair);scroll-margin:90px}.tr b{font-weight:850}.tr p{font-weight:600}.tr button{background:var(--clair);border-radius:22px;font-weight:700;font-size:15px;min-height:44px;padding:0 16px;margin-top:6px}.ecoute{background:var(--noir);color:#fff;border-radius:16px;font-weight:800;font-size:18px;padding:14px}.ecoute.large{grid-column:1/-1;min-height:56px}.lg{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 8px;font-weight:650;font-size:15px}.lg span{background:#fff;border-radius:9px;padding:3px 10px 3px 6px;display:flex;align-items:center;gap:6px}.lg i{width:16px;height:16px;border-radius:5px;border:1.5px solid var(--noir)}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.puces{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}.puces>*{min-height:44px;min-width:44px;border-radius:13px;padding:0 13px;background:var(--clair);color:var(--noir);font-weight:850;font-size:17px;display:inline-flex;align-items:center;justify-content:center;border:3px solid transparent}main>.puces>*{background:#fff}.puces .idee{background:#8FD3FF}.puces [aria-pressed=true]{background:var(--noir);color:var(--citron)}
+.puces .joue-ici,.chemin .joue-ici,.grille .joue-ici{outline:4px solid var(--noir);outline-offset:1px;background:var(--citron)!important;color:var(--noir)!important}
+.chemin{display:flex;align-items:center;justify-content:center;gap:8px;margin-bottom:8px;flex-wrap:wrap}.chemin b{border-radius:12px;padding:6px 14px;background:var(--clair);font-size:20px;font-weight:900}.chemin i{font-style:normal;font-weight:900}
+.cn{display:block;width:100%;height:auto;margin-top:8px}.cn text{font:800 12px Archivo,sans-serif;text-anchor:middle;fill:#141216}.grand-ac{margin-top:12px;text-align:center}.grand-ac b{font-size:34px;font-weight:900}.geant{font-size:60px;font-weight:900;line-height:1.05}
+.onde{display:flex;align-items:center;justify-content:center;gap:5px;height:60px;margin:10px 0 4px;--n:.1}.onde i{width:7px;border-radius:4px;background:var(--noir);transform:scaleY(calc(.12 + .88*var(--n)));transition:transform .1s}
+.suite-l{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:12px}.suite-l span{border-radius:14px;padding:9px 2px;text-align:center;font-weight:900;font-size:18px;border:3px solid transparent;overflow-wrap:anywhere;color:var(--noir)}.suite-l .ici{border-color:var(--noir)}.suite-l small{display:block;font-size:14px;font-weight:650}
+.etiq{flex:none;white-space:nowrap;border-radius:12px;padding:6px 11px;font-size:14px;font-weight:800;color:var(--noir)}.lien{background:none;text-decoration:underline;font-weight:750;min-height:44px;padding:0 6px}
+.carte h2+.seg,.carte .seg+.seg,.carte p+.seg,main>p+.seg{margin-top:10px}.b.v:disabled{background:#5C5863;color:#fff}.grille .joue-ici{outline:0}
+.bat{animation:bat .25s}@keyframes bat{from{box-shadow:0 0 0 6px var(--noir)}}
 </style>
 </head>
 <body data-vue="jour">
@@ -125,6 +134,10 @@ body[data-vue=chants] main .b.c{background:#fff}
 <script src="objectifs.js"></script>
 <script src="mes-donnees.js"></script>
 <script src="donnees.js"></script>
+<script src="idees.js"></script>
+<script src="ecoute.js"></script>
+<script src="jeu.js"></script>
+<script src="ecrans-chant.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

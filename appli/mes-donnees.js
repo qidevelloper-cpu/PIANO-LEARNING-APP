@@ -18,6 +18,14 @@ window.MES_DONNEES = {
    "fois": 0,
    "tempo": 0,
    "filage": null,
+   "temps": 4,
+   "idees": {
+    "pa": [],
+    "g": "",
+    "d": "",
+    "ph": []
+   },
+   "ecoute": null,
    "sa": null,
    "parties": [
     {
@@ -46,6 +54,14 @@ window.MES_DONNEES = {
    "fois": 0,
    "tempo": 0,
    "filage": null,
+   "temps": 4,
+   "idees": {
+    "pa": [],
+    "g": "",
+    "d": "",
+    "ph": []
+   },
+   "ecoute": null,
    "sa": null,
    "parties": [
     {
@@ -102,6 +118,14 @@ window.MES_DONNEES = {
    "fois": 0,
    "tempo": 0,
    "filage": null,
+   "temps": 4,
+   "idees": {
+    "pa": [],
+    "g": "",
+    "d": "",
+    "ph": []
+   },
+   "ecoute": null,
    "sa": null,
    "parties": [
     {

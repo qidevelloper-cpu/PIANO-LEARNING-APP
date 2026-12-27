@@ -43,7 +43,7 @@ function majLecteur() {
   if (e.erreur) { b.innerHTML = `<div class="l e" style="flex-wrap:nowrap"><p role="alert">${e.erreur}</p><button class="b v" data-a="vfin">Fermer</button></div>`; return; }
   const z = zoneLue(), p = z && couperZone(z)[e.i]; p?.els.forEach(x => x.classList.add('lu-ici')); if (p && LU.i !== e.i) p.els[0]?.scrollIntoView({ block: 'center' }); LU.i = e.i;
   const ic = (d, plein) => `<svg viewBox="0 0 24 24" aria-hidden="true"${plein ? ' class="plein"' : ''}><path d="${d}"/></svg>`;
-  b.innerHTML = `<div class="l e"><b>Phrase ${e.i + 1} sur ${e.total}</b><button class="fin" data-a="vfin">Fermer</button></div><div class="pb"><i style="width:${100 * (e.i + 1) / e.total}%"></i></div><div class="cde"><button data-a="vpas" data-v="-1" aria-label="Phrase d'avant">${ic('M17 5v14L8 12zM5 5v14', 1)}</button><button class="p" data-a="vpause" aria-label="${e.pause ? 'Reprendre' : 'Pause'}">${e.pause ? ic('M8 5v14l11-7z', 1) : ic('M8 5v14M16 5v14')}</button><button data-a="vpas" data-v="1" aria-label="Phrase d'après">${ic('M7 5v14l9-7zM19 5v14', 1)}</button>${[.8, 1, 1.2].map(v => `<button class="vit" data-a="vdebit" data-v="${v}" aria-pressed="${e.vitesse === v}" aria-label="Vitesse ${String(v).replace('.', ',')}">${String(v).replace('.', ',')}</button>`).join('')}</div>`;
+  b.innerHTML = `<div class="l e"><b>Phrase ${e.i + 1} sur ${e.total}</b><button class="fin" data-a="vfin">Fermer</button></div><div class="pb"><i style="width:${100 * (e.i + 1) / e.total}%"></i></div><div class="cde"><button data-a="vpas" data-v="-1" aria-label="Phrase d'avant">${ic('M17 5v14L8 12zM5 5v14', 1)}</button><button class="p" data-a="vpause" aria-label="${e.pause ? 'Reprendre' : 'Pause'}">${e.pause ? ic('M8 5v14l11-7z', 1) : ic('M8 5v14M16 5v14')}</button><button data-a="vpas" data-v="1" aria-label="Phrase d'après">${ic('M7 5v14l9-7zM19 5v14', 1)}</button>${Voix.VITESSES.map(v => `<button class="vit" data-a="vdebit" data-v="${v}" aria-pressed="${e.vitesse === v}" aria-label="Vitesse ${String(v).replace('.', ',')}">${String(v).replace('.', ',')}×</button>`).join('')}</div>`;
 }
 Voix.suivre(majLecteur);
 // Après chaque dessin : la lecture continue si le texte est encore là, sinon elle s'arrête.
@@ -264,7 +264,7 @@ function boiteChant(id) {
   <h2>Tu viens de le jouer ?</h2><div class="seg"><button data-a="avis" data-v="oublie" style="background:var(--rose)">Oublié</button><button data-a="avis" data-v="difficile" style="background:var(--orange)">Difficile</button><button data-a="avis" data-v="bien" style="background:var(--citron)">Bien</button></div>
   <p class="aide doux">Ta réponse fixe la prochaine révision.</p>
   <label class="champ">À retravailler<select id="d-freq">${options(FREQ, c.frequence)}</select></label>
-  ${c.notes ? `<h2>Paroles et accords</h2>${acc ? `<div class="l" style="margin-bottom:10px"><button class="b r" data-a="demi" data-v="-1" aria-label="Un demi-ton plus bas">−</button><span style="min-width:120px;text-align:center;font-weight:700">${ton ? h(ton) : E.demi ? (E.demi > 0 ? '+' : '−') + Math.abs(E.demi) + ' demi-ton' + (Math.abs(E.demi) > 1 ? 's' : '') : 'Ton écrit'}</span><button class="b r" data-a="demi" data-v="1" aria-label="Un demi-ton plus haut">+</button></div>` : ''}${acc ? aideTon(c, h0) : ''}<div class="grille">${grille(c)}</div>` : ''}
+  ${c.notes ? `<h2>Paroles et accords</h2>${acc ? `<div class="l" style="margin-bottom:10px"><button class="b r" data-a="demi" data-v="-1" aria-label="Un demi-ton plus bas">−</button><span style="min-width:120px;text-align:center;font-weight:700">${ton ? h(ton) : E.demi ? (E.demi > 0 ? '+' : '−') + Math.abs(E.demi) + ' demi-ton' + (Math.abs(E.demi) > 1 ? 's' : '') : 'Ton écrit'}</span><button class="b r" data-a="demi" data-v="1" aria-label="Un demi-ton plus haut">+</button></div>` : ''}${acc ? Chant.boutonsBoite(c) + aideTon(c, h0) : ''}<div class="grille">${grille(c)}</div>` : ''}
   <div class="l" style="margin-top:20px"><button class="b" data-a="modifier">Modifier</button><button class="b c" style="border:2px solid var(--noir)" data-a="supprimer">Supprimer</button></div>`);
 }
 
@@ -282,7 +282,7 @@ function vueAtelier() {
   if (!c.parties.length) { const l = Methode.decouper(c.notes), lignes = l.reduce((s, p) => s + p.x, 0);
     return tete + `<p style="margin:12px 0 16px">Coupe ce chant en petits passages. Tu apprends chacun, puis tu les relies.</p>
     ${l.length ? `<div class="carte" style="background:var(--citron)"><h3>${lignes > l.length ? `${l.length} passage${l.length > 1 ? 's' : ''} au lieu de ${lignes}` : `${l.length} passage${l.length > 1 ? 's' : ''} trouvé${l.length > 1 ? 's' : ''}`}</h3><p style="margin:6px 0 14px">${lignes > l.length ? 'Des lignes ont les mêmes accords. Tu ne les apprends qu’une fois.' : 'Un passage par ligne d’accords.'}</p><button class="b" data-a="couper">Couper d'après mes accords</button></div>` : ''}
-    <form id="fmesures" class="carte" style="margin-top:10px"><label class="champ" style="margin-top:0">Nombre de mesures du morceau<input id="w-mes" type="number" inputmode="numeric" min="1" max="160" required placeholder="32"></label><button class="b" style="margin-top:12px" type="submit">Couper toutes les 4 mesures</button></form>`; }
+    <form id="fmesures" class="carte" style="margin-top:10px"><label class="champ" style="margin-top:0">Nombre de mesures du morceau<input id="w-mes" type="number" inputmode="numeric" min="1" max="160" required placeholder="32"></label><button class="b" style="margin-top:12px" type="submit">Couper toutes les 4 mesures</button></form>${Chant.cartes(c)}`; }
   W.sel = Math.min(W.sel, c.parties.length - 1); const p = c.parties[W.sel], conseil = Methode.prochain(c.parties, D.jour()), su = Methode.part(c.parties, x => x.e >= 5), tout = c.parties.every(x => x.e >= 5);
   return tete + `<p style="margin:8px 0 14px"><b>${su} %</b> du chant est prêt à deux mains.</p>${ruban(c)}
   <div class="carte" style="margin-top:14px"><h3 style="overflow-wrap:anywhere">${W.sel + 1}. ${h(p.n)}</h3>${p.x > 1 ? `<p class="petit doux">Revient ${p.x} fois dans le chant.</p>` : ''}
@@ -291,6 +291,7 @@ function vueAtelier() {
   <button class="b" style="width:100%;min-height:56px;font-size:18px;margin-top:12px" data-a="guider">${p.e > 6 ? 'Garder en forme' : 'Travailler ce passage'}, ${Math.max(1, Math.round(Methode.seance(p.e, c.tempo).reduce((s, x) => s + x.s, 0) / 60))} min</button>
   <label class="choix" style="margin-top:8px"><input type="checkbox" data-c="dur" id="w-dur"${p.d ? ' checked' : ''}>Passage difficile</label>${p.e ? '<button class="b c" style="background:var(--clair)" data-a="reculer">Reculer d’une marche</button>' : ''}</div>
   ${conseil >= 0 && conseil !== W.sel ? `<button class="b v" style="margin-top:10px" data-a="passage" data-v="${conseil}">Conseil : passage ${conseil + 1} d'abord</button>` : ''}
+  ${Chant.cartes(c)}
   <h2>Le chant entier</h2><div class="carte"><label class="champ" style="margin-top:0">Tempo du chant<input id="w-tempo" type="number" inputmode="numeric" min="20" max="300" placeholder="72" value="${c.tempo || ''}"></label><p class="aide doux">Cherche-le en tapant le rythme dans l'onglet Rythme.</p>
   <div class="l" style="margin-top:12px"><button class="b" data-a="hasard">Partir au hasard</button><button class="b" style="background:var(--clair);color:var(--noir)" data-a="filer">Jouer sans arrêt</button></div>
   ${W.conseil ? `<p role="status" style="margin-top:12px;font-weight:700">${h(W.conseil)}</p>` : ''}${W.aide === 'filer' ? `<div style="margin-top:12px"><p>Joue tout. Une faute ? Continue. Combien d'arrêts ?</p>${seg('arrets', [[0, '0'], [1, '1'], [2, '2'], [3, '3 et +']], null, 'Nombre d’arrêts')}</div>` : ''}
@@ -362,7 +363,7 @@ function vueMethode() {
 }
 const SOUS = [['liste', 'Ma liste'], ['culte', 'Culte'], ['gestes', 'Gestes'], ['methode', 'Méthode']];
 function vueTravail() {
-  if (W.sous === 'guide') return vueGuide(); if (W.sous === 'atelier') return vueAtelier(); if (W.sous === 'liste') return vueChants();
+  if (Chant.vues[W.sous]) return Chant.vues[W.sous](); if (W.sous === 'guide') return vueGuide(); if (W.sous === 'atelier') return vueAtelier(); if (W.sous === 'liste') return vueChants();
   return `<h1>${{ culte: 'Le prochain culte', gestes: 'Gestes', methode: 'Bien travailler' }[W.sous]}</h1>${ongletsTravail()}${{ culte: vueCulte, gestes: vueGestes, methode: vueMethode }[W.sous]()}`;
 }
 const ongletsTravail = () => `<div class="onglets quatre" style="margin-top:14px" role="group" aria-label="Travail">${SOUS.map(([v, t]) => `<button data-a="sous" data-v="${v}" aria-pressed="${W.sous === v}">${t}</button>`).join('')}</div>`;
@@ -855,16 +856,16 @@ const DESSIN = { jour: vueJour, chants: vueTravail, cercle: vueCercle, metronome
 function dessiner(haut) {
   const f = document.activeElement, cle = f?.id ? '#' + CSS.escape(f.id) : f?.dataset?.a ? `[data-a="${f.dataset.a}"][data-v="${CSS.escape(f.dataset.v || '')}"]` : null;
   if (location.hash !== adresse()) { if (dessiner.fait) location.hash = adresse(); else history.replaceState(null, '', adresse()); } dessiner.fait = true;
-  document.body.dataset.vue = E.vue; const p = $('#page'); p.innerHTML = bandeau() + DESSIN[E.vue]();
+  document.body.dataset.vue = E.vue === 'chants' && W.sous === 'idees' ? 'cercle' : E.vue; const p = $('#page'); p.innerHTML = bandeau() + DESSIN[E.vue]();
   document.querySelectorAll('nav button').forEach(b => b.dataset.v === E.vue ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('#mini').hidden = !Metro.etat.joue || E.vue === 'metronome' || E.vue === 'cercle' || (E.vue === 'chants' && ['guide', 'gestes'].includes(W.sous));
   if (haut) { scrollTo(0, 0); p.focus({ preventScroll: true }); } else if (cle && f !== document.activeElement) p.querySelector(cle)?.focus({ preventScroll: true });
-  garderLecture();
+  garderLecture(); Chant.apres();
 }
 // Écrans du cercle qui ont leur propre adresse : cours, accords, ton.
 const sousCercle = () => ({ cours: () => '/cours' + (CO.lecon ? '/' + CO.lecon + (CO.exo ? '/' + CO.exo.id : '') : ''), dico: () => '/dico' + (X.page === 'accueil' ? '' : '/' + X.page), ton: () => '/ton' + (T.mode ? '/' + T.mode : '') })[C.onglet]?.() || '';
 // Adresse de l'écran : le bouton Retour du téléphone revient à l'écran d'avant.
-const adresse = () => '#' + E.vue + (E.vue === 'parcours' ? E.but ? '/' + E.but : '' : E.vue === 'cercle' ? sousCercle() : E.vue !== 'chants' || W.sous === 'liste' ? '' : '/' + W.sous + (W.sous === 'atelier' || W.sous === 'guide' ? '/' + E.ouvert : ''));
+const adresse = () => '#' + E.vue + (E.vue === 'parcours' ? E.but ? '/' + E.but : '' : E.vue === 'cercle' ? sousCercle() : E.vue !== 'chants' || W.sous === 'liste' ? '' : '/' + W.sous + (['atelier', 'guide', 'idees', 'ecoute'].includes(W.sous) ? '/' + E.ouvert : ''));
 function lireAdresse() {
   const [v, s, id, exo] = location.hash.slice(1).split('/'); if (!VUES.includes(v)) return false;
   if (W.sous === 'guide' && s !== 'guide') quitterGuide();
@@ -876,7 +877,7 @@ function lireAdresse() {
     else if (['cours', 'dico', 'ton'].includes(C.onglet)) C.onglet = 'accords';
     return true;
   } if (v !== 'chants') return true;
-  if (s === 'atelier' || s === 'guide') { const c = D.lire(id); if (c && !c.supprime && c.parties) { E.ouvert = id; W.sous = s === 'guide' && W.etapes ? 'guide' : 'atelier'; } else W.sous = 'liste'; }
+  if (['atelier', 'guide', 'idees', 'ecoute'].includes(s)) { const c = D.lire(id); if (c && !c.supprime && c.parties) { E.ouvert = id; W.sous = s === 'guide' && !W.etapes ? 'atelier' : s; } else W.sous = 'liste'; }
   else W.sous = SOUS.some(x => x[0] === s) ? s : 'liste';
   if (W.sous === 'gestes') reprendreGeste(); return true;
 }
@@ -888,16 +889,20 @@ function reglerMetro(n, dessin = true) { Metro.regler(n); clearTimeout(reglerMet
 // Clic simple à un tempo donné. Les réglages enregistrés de l'élève reviennent à l'arrêt.
 function clicSimple(bpm) { if (Metro.etat.joue) Metro.arreter(); E.avant = { ...Metro.r }; C.actif = false; Metro.regler({ ...Metro.DEFAUT, bpm, accents: [1, 1, 1, 1], volume: Metro.r.volume, son: Metro.r.son, vibre: Metro.r.vibre, decompte: false }); Metro.demarrer(); }
 const majBpm = () => { for (const s of ['#bpm', '#bpm2']) if ($(s)) $(s).textContent = Metro.r.bpm; if ($('#m-bpm')) $('#m-bpm').value = Metro.r.bpm; if ($('#tnom')) $('#tnom').textContent = Metro.nomTempo(Metro.r.bpm); };
-Metro.sur('etat', () => { if (Metro.etat.joue && LU.cle && !W.marche) Voix.arreter(); if (!Metro.etat.joue) { E.depuis = 0; if (E.avant) { const a = E.avant; E.avant = null; Metro.regler(a); } if (C.actif) { C.actif = false; C.n = -1; } } majBpm(); if (Metro.etat.joue !== E.jouait) { E.jouait = Metro.etat.joue; dessiner(); } });
+Metro.sur('etat', () => { if (Metro.etat.joue) Chant.stop(); if (Metro.etat.joue && LU.cle && !W.marche) Voix.arreter(); if (!Metro.etat.joue) { E.depuis = 0; if (E.avant) { const a = E.avant; E.avant = null; Metro.regler(a); } if (C.actif) { C.actif = false; C.n = -1; } } majBpm(); if (Metro.etat.joue !== E.jouait) { E.jouait = Metro.etat.joue; dessiner(); } });
 const changerJeu = n => { Object.assign(C, n); if (Metro.etat.joue && C.actif) Metro.arreter(); C.base = C.ton; C.i = 0; C.n = -1; C.ga = ''; C.gi = {}; finLecture(); dessiner(); };
 
 // Quitter l'objectif en cours : les séries lancées par lui s'arrêtent, le clic aussi.
 function quitterBut() { if (!E.but) return; E.sem = +E.but[1]; E.but = null; Q.type = ''; X.file = null; if (K.mode === 'exo') K.mode = 'accueil'; if (E.avant) Metro.arreter(); }
 const allerCercle = n => { C.sept = false; Object.assign(C, n); E.vue = 'cercle'; changerJeu({}); $('#jeu')?.scrollIntoView({ block: 'center' }); };
 
+// Écrans d'un chant (progression, idées, écoute du piano) : voir ecrans-chant.js.
+const Chant = EcransChant({ D, M, A, E, W, h, $, seg, jauge, options, avecVoix, dessiner: x => dessiner(x), dire: t => dire(t), aller: v => aller(v), eveil, liste: () => vueChants(), silence: () => { finLecture(); if (LU.cle) Voix.arreter(); if (Metro.etat.joue) Metro.arreter(); } });
+
 const ACTIONS = {
-  dire: v => { if (LU.cle === v) return Voix.arreter(); finLecture(); if (Metro.etat.joue && !W.marche) Metro.arreter(); LU.cle = v; LU.i = -1; const z = zoneLue(); if (!z) { LU.cle = null; return; } Voix.etat.vitesse = D.reglages().debit; Voix.lire(couperZone(z).map(p => p.t)); },
-  vfin: () => Voix.arreter(), vpause: () => Voix.pause(), vpas: v => Voix.aller(+v), vdebit: v => { D.ecrire('reglages', { ...D.reglages(), debit: +v }); Voix.vitesse(+v); },
+  ...Chant.actions,
+  dire: v => { if (LU.cle === v) return Voix.arreter(); finLecture(); Chant.stop(); if (Metro.etat.joue && !W.marche) Metro.arreter(); LU.cle = v; LU.i = -1; const z = zoneLue(); if (!z) { LU.cle = null; return; } Voix.etat.vitesse = D.reglages().allure; Voix.lire(couperZone(z).map(p => p.t)); },
+  vfin: () => Voix.arreter(), vpause: () => Voix.pause(), vpas: v => Voix.aller(+v), vdebit: v => { D.ecrire('reglages', { ...D.reglages(), allure: +v }); Voix.vitesse(+v); },
   xchapitre: v => { const l = toutesLecons().some(x => x.id === v); if (l) { CO.lecon = v; ACTIONS.xouvrir(SUITES_COURS[v][0]); } else allerCercle({ onglet: 'accords', prog: prog(SUITES_COURS[v][0]) }); },
   but: v => { finLecture(); if (Metro.etat.joue) Metro.arreter(); if (W.sous === 'guide') quitterGuide(); X.file = null; if (K.mode === 'exo') K.mode = 'accueil'; Q.type = ''; E.but = v; E.sem = +v[1]; aller('parcours'); },
   butfin: () => { const id = E.but; quitterBut(); dessiner(true); $('#b-' + id)?.scrollIntoView({ block: 'center' }); }, butlancer: () => lancerBut(), butchants: () => { W.sous = 'liste'; aller('chants'); },
@@ -1019,7 +1024,7 @@ document.addEventListener('input', e => {
   else if (t.closest('#fchant') && !t.closest('#fchant').dataset.v) try { localStorage.setItem('touche-brouillon', JSON.stringify(lireForm())); } catch { /* brouillon non gardé */ }
 });
 document.addEventListener('change', e => {
-  const t = e.target, v = t.dataset.v;
+  const t = e.target, v = t.dataset.v; if (Chant.change(t)) return;
   if (t.dataset.c === 'bloc') { D.noter(v, minutes(blocsSeance().find(b => b.id === v)), t.checked); if (E.chrono?.id === v) E.chrono = null; dessiner(); }
   else if (t.dataset.c === 'su') { const c = D.lire(v); marquer(v, t.checked ? 'Su' : 'En cours', c); dessiner(); if (t.checked) dire('Su. ' + quand(D.lire(v).revoir)); }
   else if (t.dataset.c === 'acquis') { D.cocher(v, t.checked); const o = [...document.querySelectorAll('details')].map(d => d.open); dessiner(); document.querySelectorAll('details').forEach((d, i) => { d.open = o[i]; }); }
@@ -1067,7 +1072,7 @@ D.suivre(quoi => { if (quoi === 'etat') { const s = $('#sauve'); if (s) s.textCo
 // Installation et mode hors ligne : seulement hors de Claude, sur une adresse web.
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); E.invite = e; if (E.vue === 'parcours') dessiner(); });
 if (!DANS_CLAUDE && location.protocol.startsWith('http') && navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(() => {});
-addEventListener('pagehide', () => { if (LU.cle) Voix.arreter(); });
+addEventListener('pagehide', () => { if (LU.cle) Voix.arreter(); Chant.cacher(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) Chant.cacher(); }); $('#boite').addEventListener('close', () => Chant.stop());
 D.charger(); if (window.MES_DONNEES) D.importer(JSON.stringify(window.MES_DONNEES)); if (D.reglages().metro) Metro.regler(D.reglages().metro);
 lireAdresse(); dessiner(); D.relier();
 }
