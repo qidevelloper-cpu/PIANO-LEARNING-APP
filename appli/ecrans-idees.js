@@ -105,7 +105,7 @@ const EcransIdees = o => {
     N.notes = notes.map(n => n.midi); if (!micro) { for (const t of N.tenues) if (!N.notes.includes(t)) N.tenues.delete(t); notes = notes.filter(n => !N.tenues.has(n.midi)); }
     // L'accord d'avant résonne encore : il ne compte ni comme juste, ni comme faux.
     if (N.attendRelache) { if (!notes.length || niveau > N.haut + 5 && age > 350) N.attendRelache = false; N.haut = N.haut < -150 ? niveau : Math.min(N.haut, niveau); return; }
-    if (N.doux && age < 1100) { if (!notes.some(n => (n.f ?? 1) > .42 && !N.avant.includes(n.midi % 12))) return; notes = notes.filter(n => N.att.includes(n.midi % 12)); }
+    if (N.doux && age < 1100) { if (!notes.some(n => (n.f ?? 1) > .42 && !N.avant.includes(n.midi % 12))) return; const pics = notes.pics; notes = notes.filter(n => N.att.includes(n.midi % 12)); notes.pics = pics; }
     const r = N.juge(notes); if (r.faux !== null) { N.fautes[N.i] = (N.fautes[N.i] || 0) + 1; const f = $('#t-faute'); if (f) f.innerHTML = `<p class="retenir" style="background:var(--rose);margin-top:4px!important">Tu as joué ${h(X.noms([{ midi: r.faux }], passageNote(c)))}. Il faut : ${h(X.noms((r.manque.length ? r.manque : N.att).map(m => ({ midi: m })), passageNote(c)))}.</p>`; }
     if (r.juste) avancer();
   }
