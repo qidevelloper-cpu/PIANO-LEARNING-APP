@@ -20,7 +20,9 @@ const EcransIdees = o => {
     return { p: { ev: [...A.ev, ...B.ev.map(plus)], pas: [...A.pas, ...B.pas.map(plus)], fins: [...A.fins, ...B.fins.map(plus)], duree: A.duree + B.duree }, a: [...(avant ? v : p).a, ...(avant ? p : v).a] };
   }
   function morceau(c) { const a = passage(c).a; if (S.page !== 'etape') return { p: entier(c), a }; if (S.e === 5) return enchaine(c); const l = S.e < 4 ? a.slice(0, LONG) : a; return { p: T.partition(l, S.k, reglages(c)), a: l }; }
-  const seulAccord = (p, i) => { const l = p.pas.filter(x => x.i === i), de = l[0].t, fin = Math.max(...l.map(x => x.t + x.d)), dans = x => x.i === i; return { ev: p.ev.filter(dans).map(e => ({ ...e, t: e.t - de })), pas: l, fins: p.fins.filter(dans).map(x => ({ ...x, t: x.t - de })), duree: fin - de, de }; };
+
+  // De l'accord choisi jusqu'à la fin du passage : la musique avance.
+  const depuis = (p, i) => { const de = p.pas.find(x => x.i === i).t, dans = x => x.i >= i, moins = x => ({ ...x, t: x.t - de }); return { ev: p.ev.filter(dans).map(moins), pas: p.pas.filter(dans), fins: p.fins.filter(dans).map(moins), duree: p.duree - de, de }; };
 
   /* Lecture. S.t : moment joué dans la partition du passage, pour allumer les touches. */
   function jouer(quoi, p, bpm, { fois = 1, decompte = 0, de = 0, fin } = {}) {
@@ -55,7 +57,7 @@ const EcransIdees = o => {
     const [ton, min] = X.ton(c), faits = T.NIVEAUX.map((_, k) => { const l = T.LISTE.filter(x => x.niveau === k); return Math.round(l.reduce((s, x) => s + suivi(x.id).n, 0) / 6 / l.length * 100); });
     return `${retour('Retour au chant', 'chretour')}${titre('Idées pour ton chant')}<p style="font-weight:650;overflow-wrap:anywhere">${h(c.titre)}, ton de ${h(ton)}${min ? ' mineur' : ''}</p><p style="margin-top:14px;font-weight:750">Choisis ton niveau</p>
     ${T.NIVEAUX.map(([nom, dit], k) => `<button class="t-niv" style="background:${FONDS[k]}" data-a="tniveau" data-v="${k}"><span class="l e"><b>${k + 1}. ${nom}</b><span>${T.LISTE.filter(x => x.niveau === k).length} idées</span></span><span>${dit}</span>${faits[k] ? `<span style="display:flex;margin-top:8px;--j:#141216">${jauge(faits[k], nom)}</span>` : ''}</button>`).join('')}
-    ${faits[0] ? '' : '<p style="font-weight:650;margin-top:12px">Tu débutes ? Commence par « Simple ».</p>'}<button class="b large" data-a="tpaires">Accords de passage, un par un</button>${X.comparer(c, passage(c))}`;
+    ${faits[0] ? '' : '<p style="font-weight:650;margin-top:12px">Tu débutes ? Commence par « Simple ».</p>'}<button class="b large" data-a="idouvrir">Essayer les idées dans le chant</button>`;
   }
   function liste(c) {
     return `${retour('Tous les niveaux', 'tniveaux')}${titre(`${S.niv + 1}. ${T.NIVEAUX[S.niv][0]}`)}<p style="font-weight:650">${T.NIVEAUX[S.niv][1]}</p>
@@ -64,7 +66,7 @@ const EcransIdees = o => {
   function fiche(c) {
     const x = tech(), { p, a } = morceau(c); S.i = Math.min(S.i, a.length - 1); const garde = X.technique(c, passage(c).a) === x.id, b = (q, t, st) => `<button data-a="tjouer" data-v="${q}" style="background:${st}">${S.joue === q ? 'Arrêter' : t}</button>`;
     return `${retour(T.NIVEAUX[x.niveau][0], 'tniveau', x.niveau)}${titre(x.nom)}<p style="font-weight:650">Niveau ${x.niveau + 1}, ${T.NIVEAUX[x.niveau][0]}</p><p style="margin-top:8px">${x.dit}</p>${choixPassage(c)}<div id="t-vue">${vue(c, p, a)}</div>
-    <div class="t-trois">${b('G', 'Gauche seule', MG)}${b('D', 'Droite seule', MD)}${b('GD', 'Les deux', '#141216;color:#fff')}</div><div class="deux"><button class="b" data-a="tjouer" data-v="tout">${S.joue === 'tout' ? 'Arrêter' : 'Tout le passage'}</button><button class="b ${garde ? 'v' : 'c'}" data-a="tgarder" aria-pressed="${garde}">${garde ? 'Gardé ✓' : 'Garder'}</button></div>
+    <div class="t-trois">${b('G', 'Gauche seule', MG)}${b('D', 'Droite seule', MD)}${b('GD', 'Les deux', '#141216;color:#fff')}</div><div class="deux"><button class="b" data-a="tchant">Écouter dans le chant</button><button class="b ${garde ? 'v' : 'c'}" data-a="tgarder" aria-pressed="${garde}">${garde ? 'Gardé ✓' : 'Garder'}</button></div>
     <p style="font-weight:700;margin-top:14px">Vitesse</p><div style="margin-top:8px">${seg('tvit', [[1, `Lent, ${Math.max(36, Math.round(X.tempo(c) * .6))}`], [0, `Normal, ${X.tempo(c)}`]], S.lent ? 1 : 0, 'Vitesse')}</div>
     <button class="b v large" data-a="tentrainer">M’entraîner sur cette idée</button>`;
   }
@@ -130,9 +132,9 @@ const EcransIdees = o => {
   function vueIdees() { const c = X.chant(); if (!c || !X.passages(c).length) { W.sous = 'liste'; return versListe(); } return ({ niveaux, liste, fiche, entrainement, etape, bilan })[S.page](c); }
   const aller2 = n => { Jeu.arreter(); if (n.page !== 'etape') couper(); Object.assign(S, { t: null, ...n }); dessiner(true); };
   const actions = {
-    tniveaux: () => aller2({ page: 'niveaux' }), tniveau: v => aller2({ page: 'liste', niv: +v }), tvoir: v => { const x = T.lire(v); aller2({ page: 'fiche', k: v, niv: x.niveau }); }, tpaires: () => { Jeu.arreter(); X.paires(S.s); },
+    tniveaux: () => aller2({ page: 'niveaux' }), tniveau: v => aller2({ page: 'liste', niv: +v }), tvoir: v => { const x = T.lire(v); aller2({ page: 'fiche', k: v, niv: x.niveau }); }, tchant: () => { Jeu.arreter(); const k = S.k; W.sous = 'passages'; o.morceau().essayer(S.s, S.i, k); dessiner(true); },
     taccord: v => { Jeu.arreter(); S.i = +v; dessiner(); }, tvit: v => { Jeu.arreter(); S.lent = +v === 1; dessiner(); },
-    tjouer: v => { const c = X.chant(), p = entier(c); if (v === 'tout') return jouer(v, p, vitesse(c), {}); const x = seulAccord(p, S.i); jouer(v, T.uneMain(x, v), vitesse(c), { de: x.de }); },
+    tjouer: v => { const c = X.chant(), p = entier(c); x = depuis(p, S.i); jouer(v, T.uneMain(x, v), vitesse(c), { de: x.de }); },
     tgarder: () => { const c = X.chant(), a = passage(c).a, oui = X.technique(c, a) === S.k; X.garder(c, a, oui ? '' : S.k); dessiner(); dire(oui ? 'Idée retirée du chant' : 'Gardée pour ce passage du chant'); },
     tentrainer: () => { S.bilan = {}; aller2({ page: 'entrainement' }); }, tetape: v => ouvrirEtape(+v), tquitter: () => aller2({ page: 'entrainement' }),
     tmode: v => { Jeu.arreter(); S.mode = v; if (v === 'avec') couper(); else if (Ecoute.etat.actif) demarrerSeul(); dessiner(); }, tbpm: v => { Jeu.arreter(); S.bpm = Math.min(200, Math.max(30, bpmEtape(X.chant()) + +v)); dessiner(); },

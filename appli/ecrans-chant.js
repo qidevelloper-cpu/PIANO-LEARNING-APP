@@ -1,9 +1,8 @@
 // Écrans d'un chant : écouter sa progression, ses idées (passage, arpèges, pentatonique), et l'écoute du piano.
 // app.js donne ses outils ; ce fichier rend les vues et les actions.
 const EcransChant = o => {
-  const { D, M, A, E, W, h, $, seg, jauge, options, avecVoix, dessiner, dire, aller, eveil } = o, I = Idees, V = '#D3FF3D', ORANGE = '#FF9F45', ROSE = '#FF8CC3', VIOLET = '#B983FF', BLEU = '#8FD3FF', TEINTES = [BLEU, ROSE, ORANGE, VIOLET];
+  const { D, M, A, E, W, h, $, seg, jauge, options, dessiner, dire, aller, eveil } = o, I = Idees, V = '#D3FF3D', ORANGE = '#FF9F45', ROSE = '#FF8CC3', BLEU = '#8FD3FF';
   const P = { cle: '', pas: null, k: -1, ou: '', tout: false, avec: true }; // Lecture en cours.
-  const Y = { s: 0, i: 0 }; // Page des accords de passage.
   const L = { etape: 'choix', s: 0, mode: 'attend', avec: false, arpege: false, clic: true, l: [], i: 0, res: [], juge: null, vu: null, boucle: '' }; // Écoute du piano.
   const chant = () => { const c = D.lire(E.ouvert); return c && !c.supprime ? c : null; };
   const noires = m => [1, 3, 6, 8, 10].includes(m % 12), tempo = c => Math.min(160, Math.max(40, c.tempo || 72));
@@ -12,7 +11,9 @@ const EcransChant = o => {
   const lignes = notes => notes.split('\n').map(l => [...l.matchAll(/\[([^\]]{1,14})\]/g)].map(m => m[1].trim()).filter(s => I.accord(s))).filter(l => l.length);
   const passagesDe = c => { const vus = Methode.decouper(c.notes), l = (c.parties.length ? c.parties.map(p => vus.find(v => v.n === p.n)).filter(Boolean) : vus); return (l.length ? l : vus).map(v => ({ n: v.n, a: v.a.filter(s => I.accord(s)) })).filter(v => v.a.length); };
   const technique = (c, a) => Techniques.lire(c.idees.te.find(x => x.s === I.memo(a))?.k)?.id || '';
-  const aIdees = c => c.idees.te.length || c.idees.pa.length || c.idees.ph.length || c.idees.g || c.idees.d;
+  // Façon de jouer de chaque accord : { indice: technique }. Une idée de ligne vaut pour tous ses accords.
+  const placees = (c, a) => { const s = I.memo(a), k = technique(c, a); return { ...(k ? Object.fromEntries(a.map((_, i) => [i, k])) : {}), ...Object.fromEntries(c.idees.pl.filter(x => x.s === s && x.i < a.length && Techniques.lire(x.k)).map(x => [x.i, x.k])) }; };
+  const aIdees = c => c.idees.te.length || c.idees.pl.length || c.idees.pa.length || c.idees.ph.length || c.idees.g || c.idees.d;
   const gardees = (c, a) => { const s = I.memo(a); return Object.fromEntries(c.idees.pa.filter(x => x.s === s).map(x => [x.i, x.a])); };
   const phraseGardee = (c, a) => c.idees.ph.find(x => x.s === I.memo(a))?.f;
   // Ton du chant, écrit par Daniel ou trouvé d'après les accords : [nom, mineur].
@@ -20,16 +21,16 @@ const EcransChant = o => {
   function ton(c) { if (M.hauteur(c.ton || '')) return [c.ton, c.mineur]; if (memoTon[0] !== c.notes) { const e = M.expliquerTon(lignes(c.notes).flat()); memoTon = [c.notes, e ? e.mineur ? [e.relatif, true] : [e.ton.nom, false] : ['Do', false]]; } return memoTon[1]; }
   const degre = (c, s) => M.degreDe(I.propre(s), ...ton(c)), petitDegre = d => d ? `<small class="dg"${d.de ? ` title="${h(d.r.split('/')[0])} de ${h(d.de)}"` : ''}>${d.r}</small>` : '';
   // Nom d'un accord suivi de son degré.
-  const nomD = (s, c = chant()) => h(I.propre(s)) + (c ? petitDegre(degre(c, s)) : '');
-  const faire = (l, x) => x.tech ? Techniques.partition(l, x.tech, x) : I.partition(l, x);
+  const nomD = (s, c = chant()) => s.split(' ').map(x => h(I.propre(x)) + (c ? petitDegre(degre(c, x)) : '')).join(' ');
+  const faire = (l, x) => x.par && !x.g && !x.d && !x.phrase ? Techniques.partition(l, 'renverse', { ...x, temps: Math.max(1, x.temps) }) : I.partition(l, x);
   const tonDe = c => c.ton || M.expliquerTon(lignes(c.notes).flat())?.ton.nom || 'Do';
-  const optionsJeu = (c, a, avec, plus = {}) => avec ? { temps: c.temps, tech: technique(c, a), ton: ton(c)[0], mineur: ton(c)[1], idees: gardees(c, a), g: c.idees.g, d: c.idees.d, phrase: phraseGardee(c, a) && I.phrase(phraseGardee(c, a), tonDe(c), c.mineur), ...plus } : { temps: c.temps, ...plus };
+  const optionsJeu = (c, a, avec, plus = {}) => avec ? { temps: c.temps, par: placees(c, a), ton: ton(c)[0], mineur: ton(c)[1], idees: gardees(c, a), g: c.idees.g, d: c.idees.d, phrase: phraseGardee(c, a) && I.phrase(phraseGardee(c, a), tonDe(c), c.mineur), ...plus } : { temps: c.temps, ...plus };
   // Tout le chant, ligne par ligne, avec le numéro de chaque accord pour l'allumer dans les paroles.
   function partitionChant(c, avec, dem = 0) {
     const bem = c.ton ? M.enBemols((M.hauteur(c.ton).pc + dem + 120) % 12, c.mineur) : false, tr = s => dem ? M.transposer(I.propre(s), dem, bem) : s, r = { ev: [], pas: [], duree: 0 }; let n = 0, avant = null;
     for (const a of lignes(c.notes)) {
-      const x = optionsJeu(c, a, avec); if (x.idees) x.idees = Object.fromEntries(Object.entries(x.idees).map(([k, s]) => [k, tr(s)])); if (x.phrase) x.phrase = x.phrase.map(y => ({ ...y, midi: y.midi + dem })); if (x.ton) x.ton = tr(x.ton);
-      const p = faire(a.map(tr), { ...x, avant: x.tech ? null : avant }), nom = I.memo(a); avant = p.pas.at(-1).notes;
+      const x = optionsJeu(c, a, avec); if (x.idees) x.idees = Object.fromEntries(Object.entries(x.idees).map(([k, s]) => [k, s.split(' ').map(tr).join(' ')])); if (x.phrase) x.phrase = x.phrase.map(y => ({ ...y, midi: y.midi + dem })); if (x.ton) x.ton = tr(x.ton);
+      const p = faire(a.map(tr), { ...x, avant: x.par ? null : avant }), nom = I.memo(a); avant = p.pas.at(-1).notes;
       r.ev.push(...p.ev.map(e => ({ ...e, t: e.t + r.duree }))); r.pas.push(...p.pas.map(y => ({ ...y, t: y.t + r.duree, g: n + y.i, ligne: a.map(tr), nom }))); r.duree += p.duree; n += a.length;
     }
     return r;
@@ -47,9 +48,7 @@ const EcransChant = o => {
   function allumer() {
     eteindre(); const x = P.pas?.[P.k]; if (!x) return; const z = $('#j-vue'); if (z) z.innerHTML = enCours(x);
     if (x.g !== undefined) { const e = document.querySelectorAll('#boite .grille .ac')[x.g]; if (e) { e.classList.add('joue-ici'); e.scrollIntoView({ block: 'nearest' }); } }
-    // Une idée jouée allume sa propre carte ; un passage entier allume la rangée d'accords.
-    const paire = /^p[sac]\d/.test(P.cle), zone = paire ? document.querySelector(`[data-jeu="${P.cle}"]`)?.closest('.carte') : /^(prog|ac)/.test(P.cle) ? $('main') : null, i = P.cle.startsWith('pc') ? x.i - Y.i : x.i;
-    zone?.querySelectorAll(`[data-jp="${i}${x.idee ? 'i' : ''}"]`).forEach(e => e.classList.add('joue-ici'));
+    if (P.cle === 'prog') document.querySelectorAll(`main [data-jp="${x.i}${x.idee ? 'i' : ''}"]`).forEach(e => e.classList.add('joue-ici'));
   }
   const bouton = (cle, nom, a, v = '', cl = 'b') => `<button class="${cl}" data-a="${a}" data-v="${h(v)}" data-jeu="${h(cle)}" data-nom="${h(nom)}">${P.cle === cle ? 'Arrêter' : nom}</button>`;
   // Clavier : [midi, nom, couleur, numéro]. Le nom des touches noires passe au-dessus.
@@ -72,29 +71,14 @@ const EcransChant = o => {
       <div class="l">${bouton('prog', 'Écouter', 'pjouer', '', 'b large')}</div><div class="tempo"><button class="b c" data-a="ptempo" data-v="-4" aria-label="Plus lent">−</button><p><b>${tempo(c)}</b> par minute</p><button class="b c" data-a="ptempo" data-v="4" aria-label="Plus vite">+</button></div>
       <label class="champ">Durée de chaque accord<select id="p-temps">${options([[1, '1 temps'], [2, '2 temps'], [3, '3 temps'], [4, '4 temps, une mesure'], [8, '8 temps, deux mesures']], c.temps)}</select></label></div>
     <div class="carte" style="background:var(--citron)"><h2 style="margin:0;font-size:23px">L'appli t'écoute</h2><p style="margin-top:4px">Joue sur ton piano, avec le micro ou un câble. Elle dit si l'accord est bon.</p><button class="b large" data-a="ecouvrir">M'écouter jouer</button>${ec ? `<p style="margin-top:12px"><b>Dernière écoute, ${h(ec.s)} : ${ec.ok} sur ${ec.n}.</b> ${h(ec.t)}</p>` : ''}</div>
-    <div class="carte" style="background:var(--orange)"><h2 style="margin:0;font-size:23px">Idées pour ce chant</h2><p style="margin-top:4px">45 idées en 5 niveaux, du plus simple au professionnel. Écoute chaque main, entraîne-toi, puis garde ce qui te plaît.</p><button class="b large" data-a="idouvrir">Voir les idées</button></div>
-    ${a ? `<div class="carte"><h3>Mes idées gardées</h3>${c.idees.te.map((x, i) => !Techniques.lire(x.k) ? '' : `<div class="lb"><span style="min-width:0"><b>${h(Techniques.lire(x.k).nom)}</b><br><span class="petit">${h(l.find(p => I.memo(p.a) === x.s)?.n || 'Autre passage')}</span></span><button class="b c" data-a="idvoir" data-v="${i}">Ouvrir</button></div>`).join('')}${c.idees.pa.length ? `<div class="lb"><span><b>${c.idees.pa.length} accord${c.idees.pa.length > 1 ? 's' : ''} de passage</b><br>${[...new Set(c.idees.pa.map(x => x.a))].map(x => nomD(x, c)).join(', ')}</span><button class="b c" data-a="idouvrir" data-v="passage">Ouvrir</button></div>` : ''}${c.idees.g || c.idees.d ? '<div class="lb"><span><b>Arpège</b><br>dans tout le chant</span><button class="b c" data-a="idvider" data-v="ar">Retirer</button></div>' : ''}${c.idees.ph.length ? '<div class="lb"><span><b>Phrases</b><br>à la fin d’un passage</span><button class="b c" data-a="idvider" data-v="ph">Retirer</button></div>' : ''}</div>` : ''}`;
+    <div class="carte" style="background:var(--orange)"><h2 style="margin:0;font-size:23px">Idées pour ce chant</h2><p style="margin-top:4px">Touche un accord du chant, essaie les idées des 5 niveaux et écoute-les à leur place dans la musique.</p><button class="b large" data-a="idouvrir">Voir les idées</button></div>
+    ${a ? `<div class="carte"><h3>Mes idées gardées</h3>${c.idees.te.map((x, i) => !Techniques.lire(x.k) ? '' : `<div class="lb"><span style="min-width:0"><b>${h(Techniques.lire(x.k).nom)}</b><br><span class="petit">${h(l.find(p => I.memo(p.a) === x.s)?.n || 'Autre passage')}</span></span><button class="b c" data-a="idvoir" data-v="${i}">Ouvrir</button></div>`).join('')}${c.idees.pl.length ? `<div class="lb"><span><b>${c.idees.pl.length} accord${c.idees.pl.length > 1 ? 's' : ''} à ta façon</b><br><span class="petit">${h([...new Set(c.idees.pl.map(x => Techniques.lire(x.k)?.nom).filter(Boolean))].join(', '))}</span></span><button class="b c" data-a="idouvrir">Ouvrir</button></div>` : ''}${c.idees.pa.length ? `<div class="lb"><span><b>${c.idees.pa.length} accord${c.idees.pa.length > 1 ? 's' : ''} de passage</b><br>${[...new Set(c.idees.pa.map(x => x.a))].map(x => nomD(x, c)).join(', ')}</span><button class="b c" data-a="idouvrir" data-v="passage">Ouvrir</button></div>` : ''}${c.idees.g || c.idees.d ? '<div class="lb"><span><b>Arpège</b><br>dans tout le chant</span><button class="b c" data-a="idvider" data-v="ar">Retirer</button></div>' : ''}${c.idees.ph.length ? '<div class="lb"><span><b>Phrases</b><br>à la fin d’un passage</span><button class="b c" data-a="idvider" data-v="ph">Retirer</button></div>' : ''}</div>` : ''}`;
   }
   const passageChoisi = (c, l) => { const n = c.parties[W.sel]?.n, i = l.findIndex(p => p.n === n); return i >= 0 ? i : 0; };
   const boutonsBoite = c => lignes(c.notes).length ? `<div class="deux" style="margin-bottom:10px">${bouton('boite', 'Écouter les accords', 'pboite')}<button class="b v" data-a="ecouvrir">M'écouter jouer</button></div><button class="b c large" style="margin:0 0 12px;background:var(--orange)" data-a="idouvrir">Idées pour ce chant</button>` : '';
 
-  /* Page des idées */
   const retour = `<button class="b c" data-a="chretour">Retour au chant</button>`;
-  function vuePassages() {
-    const c = chant(), l = c ? passagesDe(c) : []; if (!l.length) { W.sous = 'liste'; return o.liste(); } Y.s = Math.min(Y.s, l.length - 1); const p = l[Y.s]; Y.i = Math.min(Y.i, p.a.length - 1);
-    return `<button class="b c" data-a="idouvrir">Toutes les idées</button><h1 style="font-size:29px;margin-top:16px">Accords de passage</h1><p style="font-weight:650;overflow-wrap:anywhere">${h(c.titre)}, ton de ${h(tonDe(c))}${c.mineur ? ' mineur' : ''}</p>
-    ${l.length > 1 ? `<label class="champ">Passage du chant<select id="i-passage">${options(l.map((x, i) => [i, x.n]), Y.s)}</select></label>` : ''}${idPassage(c, p)}${comparer(c)}`;
-  }
-  const comparer = c => `
-    <div class="carte" style="background:var(--noir);color:#fff;margin-top:14px"><h2 style="margin:0;font-size:21px">Compare sur tout le passage</h2><p style="margin:4px 0 10px">${aIdees(c) ? 'Écoute sans idée, puis avec celles que tu as gardées.' : 'Garde une idée, puis compare ici.'}</p><div class="deux">${bouton('sans', 'Sans idée', 'icompare', '0', 'b c')}<button class="b v" data-a="icompare" data-v="1" data-jeu="avec" data-nom="Avec mes idées"${aIdees(c) ? '' : ' disabled'}>${P.cle === 'avec' ? 'Arrêter' : 'Avec mes idées'}</button></div></div>`;
-  const boutonGarder = (oui, a, v) => `<button class="b ${oui ? 'v' : 'c'}" data-a="${a}" data-v="${h(v)}" aria-pressed="${!!oui}">${oui ? 'Gardé ✓' : 'Garder'}</button>`;
-  function idPassage(c, p) {
-    const n = p.a.length; if (n < 2) return '<p style="margin-top:14px">Ce passage n’a qu’un accord. Choisis-en un autre.</p>'; Y.i = Math.min(Y.i, n - 2); const a = p.a[Y.i], b = p.a[Y.i + 1], g = gardees(c, p.a), l = I.passages(a, b, tonDe(c));
-    return `<p style="margin:14px 0 6px;font-weight:650">Entre quels accords ?</p><div class="puces">${p.a.slice(0, -1).map((s, i) => `<button data-a="ipaire" data-v="${i}" aria-pressed="${i === Y.i}">${nomD(s, c)} › ${nomD(p.a[i + 1], c)}${g[i] ? ' ✓' : ''}</button>`).join('')}</div>
-    ${l.map((x, k) => { const notes = M.position(x.accord, 0), t = TEINTES[k % 4]; return `<div class="carte" style="margin-top:10px"><div class="chemin"><b data-jp="0">${nomD(a, c)}</b><i>›</i><b data-jp="0i" style="background:${t}">${nomD(x.s, c)}</b><i>›</i><b data-jp="1">${nomD(b, c)}</b></div><div class="t-main"><b style="background:${ORANGE}">Main gauche</b><span>une touche, sur le dernier temps</span></div>${touches([[36 + x.accord.basse, nomNote(36 + x.accord.basse, x.accord), ORANGE, 5]], 36, 10)}<div class="t-main"><b style="background:${BLEU}">Main droite</b><span>l’accord, en même temps</span></div>${touches(notes.map(z => [z.midi, z.nom, BLEU, Techniques.doigter(notes.map(y => y.midi), 'D')[z.midi] || '']), Math.min(notes[0].midi, 60), 10)}${avecVoix('id-' + k, x.titre, `<p><b>${x.titre}.</b> ${h(x.dit)}</p>`)}<div style="height:8px"></div><div class="deux">${bouton('ps' + k, 'Sans', 'iessai', `${k} sans`, 'b c')}${bouton('pa' + k, 'Avec', 'iessai', `${k} avec`)}</div><div class="deux">${bouton('pc' + k, 'Dans le passage', 'iessai', `${k} chant`, 'b c')}${boutonGarder(g[Y.i] === x.s, 'igarde', x.s)}</div></div>`; }).join('') || '<p style="margin-top:14px">Pas d’idée pour ces deux accords.</p>'}`;
-  }
   const ecrireIdees = (c, n) => { D.ecrire(E.ouvert, { ...D.lire(E.ouvert), idees: { ...c.idees, ...n } }); dessiner(); };
-  const courant = () => { const c = chant(), p = passagesDe(c)[Y.s]; return { c, p, s: I.memo(p.a) }; };
 
   /* Écoute du piano */
   const nomsPc = l => l.map(p => nomNote(p, L.att)).join(', ');
@@ -179,12 +163,8 @@ const EcransChant = o => {
     pboite: () => { const c = chant(); jouer('boite', partitionChant(c, P.avec && aIdees(c), E.demi), c, false); },
     ptempo: v => { const c = chant(); Jeu.arreter(); D.ecrire(E.ouvert, { ...c, tempo: Math.min(160, Math.max(40, tempo(c) + +v)) }); dessiner(); },
     chretour: () => { Jeu.arreter(); quitterEcoute(); W.sous = 'atelier'; dessiner(true); },
-    idouvrir: v => { const c = chant(), l = passagesDe(c); const s = W.sous === 'passages' ? Y.s : passageChoisi(c, l); Y.s = s; Y.i = 0; Jeu.arreter(); $('#boite').close(); if (v === 'passage') W.sous = 'passages'; else { W.sous = 'idees'; o.idees().ouvrir(s); } aller('chants'); },
+    idouvrir: () => { Jeu.arreter(); $('#boite').close(); W.sous = 'passages'; o.morceau().tout(); aller('chants'); },
     idvoir: v => { const c = chant(), l = passagesDe(c), x = c.idees.te[v]; W.sous = 'idees'; o.idees().voir(Math.max(0, l.findIndex(p => I.memo(p.a) === x.s)), x.k); aller('chants'); }, idvider: v => { const c = chant(); ecrireIdees(c, v === 'ph' ? { ph: [] } : { g: '', d: '' }); },
-    ipaire: v => { Jeu.arreter(); Y.i = +v; dessiner(); },
-    icompare: v => { const c = chant(), l = passagesDe(c), p = l[Math.min(Y.s, l.length - 1)]; jouer(+v ? 'avec' : 'sans', faire(p.a, optionsJeu(c, p.a, +v === 1)), c); },
-    iessai: v => { const [k, m] = v.split(' '), { c, p } = courant(), x = I.passages(p.a[Y.i], p.a[Y.i + 1], tonDe(c))[k], T = { temps: Math.min(4, c.temps) }; jouer({ sans: 'ps', avec: 'pa', chant: 'pc' }[m] + k, m === 'chant' ? I.partition(p.a, { temps: c.temps, idees: { ...gardees(c, p.a), [Y.i]: x.s } }) : I.partition(p.a.slice(Y.i, Y.i + 2), m === 'avec' ? { ...T, idees: { 0: x.s } } : T), c); },
-    igarde: v => { const { c, s } = courant(), l = c.idees.pa.filter(x => !(x.s === s && x.i === Y.i)), oui = l.length < c.idees.pa.length && c.idees.pa.some(x => x.s === s && x.i === Y.i && x.a === v); ecrireIdees(c, { pa: oui ? l : [...l, { s, i: Y.i, a: v }] }); dire(oui ? 'Idée retirée' : 'Idée gardée dans le chant'); },
     ecouvrir: v => { const c = chant(), l = passagesDe(c); L.s = passageChoisi(c, l); L.arpege = v === 'arpege'; L.avec = false; L.lent = 0; Jeu.arreter(); $('#boite').close(); quitterEcoute(); L.etape = 'choix'; W.sous = 'ecoute'; aller('chants'); },
     lmicro: async () => { Jeu.arreter(); o.silence(); Metro.audio(); if (!await Ecoute.micro()) return; if (D.reglages().essai) L.etape = 'pret'; else actions.lessai(); dessiner(true); }, lmidi: async () => { o.silence(); if (await Ecoute.midi()) { L.etape = 'pret'; dessiner(true); } },
     lessai: () => { Object.assign(L, { etape: 'essai', i: 0, res: [], l: ['Do', 'Fa', 'Lam'].map(s => ({ s })), arpege: false }); attendre(); }, lpasser: () => { L.etape = 'pret'; L.juge = null; dessiner(true); }, lsource: () => { quitterEcoute(); dessiner(true); },
@@ -194,12 +174,12 @@ const EcransChant = o => {
     lautre: () => { const n = passagesDe(chant()).length; if (!L.boucle) L.s = (L.s + 1) % n; L.boucle = ''; L.lent = 0; L.etape = 'pret'; dessiner(true); }, lpaire: v => { const [a, b] = v.split('|'); commencer(Array.from({ length: 10 }, (_, i) => ({ s: i % 2 ? b : a })), `${a} vers ${b}`); }
   };
   function change(t) {
-    if (t.id === 'p-temps') { Jeu.arreter(); D.ecrire(E.ouvert, { ...chant(), temps: +t.value }); dessiner(); } else if (t.id === 'i-passage') { Jeu.arreter(); Y.s = +t.value; Y.i = 0; dessiner(); } else if (t.id === 'l-passage') { L.s = +t.value; dessiner(); } else if (t.id === 'l-piano') Ecoute.choisir(t.value);
+    if (t.id === 'p-temps') { Jeu.arreter(); D.ecrire(E.ouvert, { ...chant(), temps: +t.value }); dessiner(); } else if (t.id === 'l-passage') { L.s = +t.value; dessiner(); } else if (t.id === 'l-piano') Ecoute.choisir(t.value);
     else if (['lavec', 'larpege', 'lclic'].includes(t.dataset.c)) { L[t.dataset.c.slice(1)] = t.checked; dessiner(); } else return false; return true;
   }
   // Après chaque dessin : le son et le micro s'arrêtent si l'écran a changé.
   function apres() { if (P.cle && P.ou !== lieu()) Jeu.arreter(); if (E.vue !== 'chants' || !['ecoute', 'idees'].includes(W.sous)) quitterEcoute(); if (P.k >= 0) allumer(); }
-  const outils = { chant, passages: passagesDe, passagesDe: id => { const c = D.lire(id); return c && !c.supprime && c.notes ? passagesDe(c) : null; }, ton, tempo, touches, technique, nom: (c, s) => nomD(s, c), noms: (notes, a) => [...new Set(notes.map(n => nomNote(n.midi, a)))].join(', '), comparer: (c, p) => { Y.s = passagesDe(c).findIndex(x => x.n === p.n); return comparer(c); }, paires: s => { Y.s = s; Y.i = 0; W.sous = 'passages'; dessiner(true); },
-    garder: (c, a, k) => D.ecrire(E.ouvert, { ...c, idees: { ...c.idees, te: [...c.idees.te.filter(x => x.s !== I.memo(a)), ...(k ? [{ s: I.memo(a), k }] : [])] } }) };
-  return { cartes, boutonsBoite, outils, petitDegre, degre, vues: { passages: vuePassages, ecoute: vueEcoute }, actions, change, apres, stop: () => Jeu.arreter(), cacher: () => { Jeu.arreter(); if (Ecoute.etat.type) { quitterEcoute(); if (W.sous === 'ecoute') dessiner(); } } };
+  const outils = { chant, passages: passagesDe, passagesDe: id => { const c = D.lire(id); return c && !c.supprime && c.notes ? passagesDe(c) : null; }, ton, tempo, touches, technique, lignes, placees, gardees, nom: (c, s) => nomD(s, c), noms: (notes, a) => [...new Set(notes.map(n => nomNote(n.midi, a)))].join(', '),
+    garder: (c, a, k) => D.ecrire(E.ouvert, { ...c, idees: { ...c.idees, pl: c.idees.pl.filter(x => x.s !== I.memo(a)), te: [...c.idees.te.filter(x => x.s !== I.memo(a)), ...(k ? [{ s: I.memo(a), k }] : [])] } }) };
+  return { cartes, boutonsBoite, outils, petitDegre, degre, vues: { ecoute: vueEcoute }, actions, change, apres, stop: () => Jeu.arreter(), cacher: () => { Jeu.arreter(); if (Ecoute.etat.type) { quitterEcoute(); if (W.sous === 'ecoute') dessiner(); } } };
 };

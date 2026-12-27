@@ -1,17 +1,23 @@
-// Joue une partition (voir idees.js) avec l'horloge audio du métronome.
+// Joue une partition (voir idees.js et techniques.js) avec l'horloge audio du métronome.
 const Jeu = (() => {
-  let etat = null;
-  // sur(i) est appelé quand le pas i commence, fin() quand tout s'arrête.
-  function lancer(part, bpm, sur = () => {}, fin = () => {}) {
-    arreter(); Metro.audio(); const b = 60 / bpm, t0 = Metro.maintenant + .12, moi = { fin, i: 0, k: 0 }; etat = moi;
+  const AVANCE = .3; let etat = null; // Les sons partent un peu à l'avance : l'écran peut ralentir sans que la musique bouge.
+  // sur(i, tour) est appelé quand le pas i commence, fin() quand tout s'arrête. boucle : recommence sans trou.
+  function lancer(part, bpm, sur = () => {}, fin = () => {}, { boucle = false } = {}) {
+    arreter(); Metro.audio(); const b = 60 / bpm, t0 = Metro.maintenant + .12, moi = { part, fin, i: 0, k: 0, base: 0, vu: 0, tour: 0 }; etat = moi; moi.temps = () => (Metro.maintenant - t0) / b;
     const avancer = () => {
-      if (etat !== moi) return; const t = Metro.maintenant - t0;
-      for (; moi.i < part.ev.length && part.ev[moi.i].t * b < t + .3; moi.i++) { const e = part.ev[moi.i]; if (e.clic) Metro.clic(e.clic > 1, t0 + e.t * b); else Metro.note(e.m, Math.max(Metro.maintenant, t0 + e.t * b), Math.max(.35, e.d * b), e.v); }
-      for (; moi.k < part.pas.length && part.pas[moi.k].t * b <= t + .02; moi.k++) if (part.pas[moi.k + 1]?.t * b > t || moi.k === part.pas.length - 1) sur(moi.k);
-      if (t > part.duree * b) arreter();
+      if (etat !== moi) return; const t = moi.temps(), loin = t + AVANCE / b;
+      for (;;) {
+        for (; moi.i < moi.part.ev.length && moi.base + moi.part.ev[moi.i].t < loin; moi.i++) { const e = moi.part.ev[moi.i], quand = t0 + (moi.base + e.t) * b; if (e.clic) Metro.clic(e.clic > 1, quand); else Metro.note(e.m, Math.max(Metro.maintenant, quand), Math.max(.35, e.d * b), e.v); }
+        if (!boucle || moi.i < moi.part.ev.length || moi.base + moi.part.duree >= loin) break; moi.base += moi.part.duree; moi.i = 0;
+      }
+      if (boucle && t >= moi.vu + moi.part.duree) { moi.vu += moi.part.duree; moi.k = 0; moi.tour++; }
+      let k = -1; for (; moi.k < moi.part.pas.length && moi.vu + moi.part.pas[moi.k].t <= t + .02 / b; moi.k++) k = moi.k; if (k >= 0) sur(k, moi.tour);
+      if (etat === moi && !boucle && t > moi.part.duree) arreter();
     };
     moi.h = setInterval(avancer, 45); avancer();
   }
+  // Change la partition sans arrêter la musique. La nouvelle doit avoir la même durée et les mêmes pas d'accords.
+  function changer(part) { if (!etat) return; const de = etat.temps() + AVANCE * 1.05 - etat.base; etat.part = part; let i = part.ev.findIndex(e => e.t >= de - .001); etat.i = i < 0 ? part.ev.length : i; i = part.pas.findIndex(p => etat.vu + p.t > etat.temps()); etat.k = i < 0 ? part.pas.length : i; }
   function arreter() { if (!etat) return; const e = etat; etat = null; clearInterval(e.h); e.fin(); }
-  return { lancer, arreter, get joue() { return !!etat; } };
+  return { lancer, changer, arreter, get joue() { return !!etat; } };
 })();

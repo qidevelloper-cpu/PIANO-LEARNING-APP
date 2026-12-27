@@ -21,6 +21,7 @@ window.MES_DONNEES = {
    "temps": 4,
    "idees": {
     "te": [],
+    "pl": [],
     "pa": [],
     "g": "",
     "d": "",
@@ -58,6 +59,7 @@ window.MES_DONNEES = {
    "temps": 4,
    "idees": {
     "te": [],
+    "pl": [],
     "pa": [],
     "g": "",
     "d": "",
@@ -123,6 +125,7 @@ window.MES_DONNEES = {
    "temps": 4,
    "idees": {
     "te": [],
+    "pl": [],
     "pa": [],
     "g": "",
     "d": "",

@@ -364,7 +364,7 @@ function vueMethode() {
 }
 const SOUS = [['liste', 'Ma liste'], ['culte', 'Culte'], ['gestes', 'Gestes'], ['methode', 'Méthode']];
 function vueTravail() {
-  if (W.sous === 'video') return Films.vue(); if (W.sous === 'idees') return Trucs.vue(); if (Chant.vues[W.sous]) return Chant.vues[W.sous](); if (W.sous === 'guide') return vueGuide(); if (W.sous === 'atelier') return vueAtelier(); if (W.sous === 'liste') return vueChants();
+  if (W.sous === 'video') return Films.vue(); if (W.sous === 'idees') return Trucs.vue(); if (W.sous === 'passages') return Morceau.vue(); if (Chant.vues[W.sous]) return Chant.vues[W.sous](); if (W.sous === 'guide') return vueGuide(); if (W.sous === 'atelier') return vueAtelier(); if (W.sous === 'liste') return vueChants();
   return `<h1>${{ culte: 'Le prochain culte', gestes: 'Gestes', methode: 'Bien travailler' }[W.sous]}</h1>${ongletsTravail()}${{ culte: vueCulte, gestes: vueGestes, methode: vueMethode }[W.sous]()}`;
 }
 const ongletsTravail = () => `<div class="onglets quatre" style="margin-top:14px" role="group" aria-label="Travail">${SOUS.map(([v, t]) => `<button data-a="sous" data-v="${v}" aria-pressed="${W.sous === v}">${t}</button>`).join('')}</div>`;
@@ -863,12 +863,12 @@ function dessiner(haut) {
   document.querySelectorAll('nav button').forEach(b => b.dataset.v === E.vue ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('#mini').hidden = !Metro.etat.joue || E.vue === 'metronome' || E.vue === 'cercle' || (E.vue === 'chants' && ['guide', 'gestes'].includes(W.sous));
   if (haut) { scrollTo(0, 0); p.focus({ preventScroll: true }); } else if (cle && f !== document.activeElement) p.querySelector(cle)?.focus({ preventScroll: true });
-  garderLecture(); Chant.apres(); Films.apres(); Trucs.apres();
+  garderLecture(); Chant.apres(); Films.apres(); Trucs.apres(); Morceau.apres();
 }
 // Écrans du cercle qui ont leur propre adresse : cours, accords, ton.
 const sousCercle = () => ({ cours: () => '/cours' + (CO.lecon ? '/' + CO.lecon + (CO.exo ? '/' + CO.exo.id : '') : ''), dico: () => '/dico' + (X.page === 'accueil' ? '' : '/' + X.page), ton: () => '/ton' + (T.mode ? '/' + T.mode : '') })[C.onglet]?.() || '';
 // Adresse de l'écran : le bouton Retour du téléphone revient à l'écran d'avant.
-const adresse = () => '#' + E.vue + (E.vue === 'parcours' ? E.but ? '/' + E.but : '' : E.vue === 'cercle' ? sousCercle() : E.vue !== 'chants' || W.sous === 'liste' ? '' : '/' + W.sous + (W.sous === 'video' ? '/' + E.ouvert + Films.suite() : ['atelier', 'guide', 'idees', 'passages', 'ecoute'].includes(W.sous) ? '/' + E.ouvert + (W.sous === 'idees' ? Trucs.suite() : '') : ''));
+const adresse = () => '#' + E.vue + (E.vue === 'parcours' ? E.but ? '/' + E.but : '' : E.vue === 'cercle' ? sousCercle() : E.vue !== 'chants' || W.sous === 'liste' ? '' : '/' + W.sous + (W.sous === 'video' ? '/' + E.ouvert + Films.suite() : ['atelier', 'guide', 'idees', 'passages', 'ecoute'].includes(W.sous) ? '/' + E.ouvert + (W.sous === 'idees' ? Trucs.suite() : W.sous === 'passages' ? Morceau.suite() : '') : ''));
 function lireAdresse() {
   const [v, s, id, exo] = location.hash.slice(1).split('/'); if (!VUES.includes(v)) return false;
   if (W.sous === 'guide' && s !== 'guide') quitterGuide();
@@ -881,7 +881,7 @@ function lireAdresse() {
     return true;
   } if (v !== 'chants') return true;
   if (s === 'video') { const v = D.lire(id); if (v && !v.supprime && id.startsWith('video-')) { E.ouvert = id; W.sous = 'video'; Films.lireSuite(exo); } else W.sous = 'liste'; }
-  else if (['atelier', 'guide', 'idees', 'passages', 'ecoute'].includes(s)) { const c = D.lire(id); if (c && !c.supprime && id.startsWith('chant-')) { E.ouvert = id; W.sous = s === 'guide' && !W.etapes ? 'atelier' : s; if (s === 'idees') Trucs.lireSuite(exo); } else W.sous = 'liste'; }
+  else if (['atelier', 'guide', 'idees', 'passages', 'ecoute'].includes(s)) { const c = D.lire(id); if (c && !c.supprime && id.startsWith('chant-')) { E.ouvert = id; W.sous = s === 'guide' && !W.etapes ? 'atelier' : s; if (s === 'idees') Trucs.lireSuite(exo); if (s === 'passages') Morceau.lireSuite(exo); } else W.sous = 'liste'; }
   else W.sous = SOUS.some(x => x[0] === s) ? s : 'liste';
   if (W.sous === 'gestes') reprendreGeste(); return true;
 }
@@ -901,10 +901,13 @@ function quitterBut() { if (!E.but) return; E.sem = +E.but[1]; E.but = null; Q.t
 const allerCercle = n => { C.sept = false; Object.assign(C, n); E.vue = 'cercle'; changerJeu({}); $('#jeu')?.scrollIntoView({ block: 'center' }); };
 
 // Écrans d'un chant (progression, idées, écoute du piano) : voir ecrans-chant.js.
-const Chant = EcransChant({ D, M, A, E, W, h, $, seg, jauge, options, avecVoix, dessiner: x => dessiner(x), dire: t => dire(t), aller: v => aller(v), eveil, liste: () => vueChants(), idees: () => Trucs, silence: () => { finLecture(); if (LU.cle) Voix.arreter(); if (Metro.etat.joue) Metro.arreter(); } });
+const Chant = EcransChant({ D, M, A, E, W, h, $, seg, jauge, options, avecVoix, dessiner: x => dessiner(x), dire: t => dire(t), aller: v => aller(v), eveil, liste: () => vueChants(), idees: () => Trucs, morceau: () => Morceau, silence: () => { finLecture(); if (LU.cle) Voix.arreter(); if (Metro.etat.joue) Metro.arreter(); } });
 
 // Idées par niveau et entraînement : voir ecrans-idees.js et techniques.js.
-const Trucs = EcransIdees({ D, M, E, W, h, $, seg, jauge, options, dessiner: x => dessiner(x), dire: t => dire(t), aller: v => aller(v), eveil, quand: j => quand(j), chant: Chant.outils, versListe: () => vueChants(), silence: () => { finLecture(); if (LU.cle) Voix.arreter(); if (Metro.etat.joue) Metro.arreter(); } });
+const Trucs = EcransIdees({ D, M, E, W, h, $, seg, jauge, options, dessiner: x => dessiner(x), dire: t => dire(t), aller: v => aller(v), eveil, quand: j => quand(j), chant: Chant.outils, versListe: () => vueChants(), morceau: () => Morceau, silence: () => { finLecture(); if (LU.cle) Voix.arreter(); if (Metro.etat.joue) Metro.arreter(); } });
+
+// Le chant avec ses idées, place par place : voir ecrans-morceau.js.
+const Morceau = EcransMorceau({ D, E, W, h, $, seg, dessiner: x => dessiner(x), dire: t => dire(t), eveil, quand: j => quand(j), chant: Chant.outils, versListe: () => vueChants(), idees: () => Trucs, silence: () => { finLecture(); if (LU.cle) Voix.arreter(); if (Metro.etat.joue) Metro.arreter(); } });
 
 // Vidéos découpées en parties : voir ecrans-video.js.
 const Films = EcransVideo({ D, E, W, h, $, seg, jauge, options, dessiner: x => dessiner(x), dire: (t, f) => dire(t, f), aller: v => aller(v), ouvrirBoite: x => ouvrirBoite(x), eveil, quand: j => quand(j), liste: () => vueChants(), ecouter: () => ACTIONS.ecouvrir(), silence: () => { finLecture(); if (LU.cle) Voix.arreter(); Chant.stop(); if (Metro.etat.joue) Metro.arreter(); } });
@@ -916,6 +919,7 @@ const ACTIONS = {
   ...Pdf.actions,
   ...Films.actions,
   ...Trucs.actions,
+  ...Morceau.actions,
   ...Chant.actions,
   dire: v => { if (LU.cle === v) return Voix.arreter(); finLecture(); Chant.stop(); if (Metro.etat.joue && !W.marche) Metro.arreter(); LU.cle = v; LU.i = -1; const z = zoneLue(); if (!z) { LU.cle = null; return; } Voix.etat.vitesse = D.reglages().allure; Voix.lire(couperZone(z).map(p => p.t)); },
   vfin: () => Voix.arreter(), vpause: () => Voix.pause(), vpas: v => Voix.aller(+v), vdebit: v => { D.ecrire('reglages', { ...D.reglages(), allure: +v }); Voix.vitesse(+v); },
@@ -1090,7 +1094,7 @@ D.suivre(quoi => { if (quoi === 'etat') { const s = $('#sauve'); if (s) s.textCo
 // Installation et mode hors ligne : seulement hors de Claude, sur une adresse web.
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); E.invite = e; if (E.vue === 'parcours') dessiner(); });
 if (!DANS_CLAUDE && location.protocol.startsWith('http') && navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(() => {});
-addEventListener('pagehide', () => { if (LU.cle) Voix.arreter(); Chant.cacher(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { Trucs.cacher(); Chant.cacher(); Films.cacher(); } }); $('#boite').addEventListener('close', () => Chant.stop());
+addEventListener('pagehide', () => { if (LU.cle) Voix.arreter(); Chant.cacher(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { Trucs.cacher(); Chant.cacher(); if (W.sous === 'passages') Jeu.arreter(); Films.cacher(); } }); $('#boite').addEventListener('close', () => Chant.stop());
 D.charger(); if (window.MES_DONNEES) D.importer(JSON.stringify(window.MES_DONNEES)); if (D.reglages().metro) Metro.regler(D.reglages().metro);
 lireAdresse(); dessiner(); D.relier();
 }

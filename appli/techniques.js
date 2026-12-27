@@ -111,7 +111,7 @@ const Techniques = (() => {
       const r = jouer(tech, a, b, { duree, ton: o.ton, mineur: o.mineur, avant, i, fin: i === l.length - 1 && !idee }); avant = r.D0; pas.push({ t: de, i, s: a.s, idee, d: duree, basse: 36 + a.basse, notes: r.D0.map(m => ({ midi: m, nom: nom(m, a) })) });
       for (const h of ['G', 'D']) { const grappes = duree > 0 ? doigter(r[h].filter(e => !e.glisse).flatMap(e => e.m), h) : {}, seulDoigts = Object.keys(grappes).length > 0; for (const e of r[h]) { const d = seulDoigts ? grappes : doigter(e.m.length > 1 ? e.m : [], h); for (const m of e.m) ev.push({ t: de + e.t, m, d: e.d, v: h === 'G' ? .21 : e.m.length > 1 ? .13 : .2, h, i, idee: !!idee, nom: nom(m, a), doigt: e.glisse ? 3 : d[m] || 0 }); } }
     };
-    acc.forEach((a, i) => { if (!a) return; const b = acc[i + 1] || null, x = o.idees?.[i] && I.accord(o.idees[i]), court = x ? D > 2 ? 1 : D / 2 : 0; poser(a, x || b, t, D - court, i, id, false); if (x) poser(x, b, t + D - court, court, i, 'renverse', true); t += D; });
+    acc.forEach((a, i) => { if (!a) return; const b = acc[i + 1] || null, l = String(o.idees?.[i] || '').split(' ').map(s => s && I.accord(s)).filter(Boolean), n = l.length, u = D > n + 1 ? 1 : D / (n + 1), de = D - n * u; poser(a, l[0] || b, t, de, i, o.par?.[i] || id, false); l.forEach((x, k) => poser(x, l[k + 1] || b, t + de + k * u, u, i, 'renverse', true)); t += D; });
     ev.sort((a, b) => a.t - b.t || a.m - b.m); return { ev, pas, fins: moments(ev), duree: t };
   }
   const moments = ev => [...new Set(ev.map(e => Math.round(e.t * 1000) / 1000))].map(t => ({ t, i: ev.find(e => Math.abs(e.t - t) < .002).i }));
