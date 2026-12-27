@@ -19,8 +19,9 @@ const Donnees = (() => {
   // Contrôle chaque document lu : sauvegarde collée, compte ou stockage local.
   // Idées gardées pour un chant : accords de passage, arpège de chaque main, phrases de fin de passage.
   function ideesPropres(d) {
+    const zone = x => typeof x.z === 'string' && x.z.length <= 30 ? { z: x.z } : {}; // Section du chant. Sans z, l'idée vaut partout où la ligne revient.
     const l = x => (Array.isArray(x) ? x : []).filter(y => estObjet(y) && typeof y.s === 'string' && y.s.length <= 400), arp = (x, ok) => ok.includes(x) ? x : ''; d = estObjet(d) ? d : {};
-    return { te: l(d.te).filter(x => /^[a-z0-9]{2,20}$/.test(x.k)).slice(0, 40).map(x => ({ s: x.s, k: x.k })), pl: l(d.pl).filter(x => /^[a-z0-9]{2,20}$/.test(x.k)).slice(0, 200).map(x => ({ s: x.s, i: entier(x.i, 0, 60, 0), k: x.k })), pa: l(d.pa).filter(x => /^[^<>&"]{1,24}$/.test(x.a)).slice(0, 80).map(x => ({ s: x.s, i: entier(x.i, 0, 60, 0), a: x.a })), g: arp(d.g, ['calme', 'berceuse']), d: arp(d.d, ['monte', 'brise']), ph: l(d.ph).filter(x => ['monte', 'descend', 'question', 'tourne'].includes(x.f)).slice(0, 40).map(x => ({ s: x.s, f: x.f })) };
+    return { te: l(d.te).filter(x => /^[a-z0-9]{2,20}$/.test(x.k)).slice(0, 40).map(x => ({ s: x.s, k: x.k })), pl: l(d.pl).filter(x => /^[a-z0-9]{2,20}$/.test(x.k)).slice(0, 400).map(x => ({ s: x.s, i: entier(x.i, 0, 60, 0), k: x.k, ...zone(x) })), pa: l(d.pa).filter(x => /^[^<>&"]{1,24}$/.test(x.a)).slice(0, 400).map(x => ({ s: x.s, i: entier(x.i, 0, 60, 0), a: x.a, ...zone(x) })), g: arp(d.g, ['calme', 'berceuse']), d: arp(d.d, ['monte', 'brise']), ph: l(d.ph).filter(x => ['monte', 'descend', 'question', 'tourne'].includes(x.f)).slice(0, 40).map(x => ({ s: x.s, f: x.f })) };
   }
   function propre(id, d) {
     if (!estObjet(d) || !/^[a-z0-9-]{1,60}$/.test(id) || id === '__proto__') return null;

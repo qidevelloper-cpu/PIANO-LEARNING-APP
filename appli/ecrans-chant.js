@@ -8,13 +8,21 @@ const EcransChant = o => {
   const noires = m => [1, 3, 6, 8, 10].includes(m % 12), tempo = c => Math.min(160, Math.max(40, c.tempo || 72));
 
   /* Passages et accords du chant */
-  const lignes = notes => notes.split('\n').map(l => [...l.matchAll(/\[([^\]]{1,14})\]/g)].map(m => m[1].trim()).filter(s => I.accord(s))).filter(l => l.length);
-  const passagesDe = c => { const vus = Methode.decouper(c.notes), l = (c.parties.length ? c.parties.map(p => vus.find(v => v.n === p.n)).filter(Boolean) : vus); return (l.length ? l : vus).map(v => ({ n: v.n, a: v.a.filter(s => I.accord(s)) })).filter(v => v.a.length); };
+  // Lignes d'accords, dans l'ordre. ligne.z : la section du chant (Couplet 1, Refrain…).
+  function lignes(notes) {
+    const r = []; let z = '';
+    for (const brut of notes.split('\n')) { const l = brut.trim(), a = [...l.matchAll(/\[([^\]]{1,14})\]/g)].map(m => m[1].trim()), bons = a.filter(s => I.accord(s)); if (!a.length && Methode.SECTION.test(l) && l.length < 30) z = l.replace(/\s*:$/, ''); if (bons.length) r.push(Object.assign(bons, { z })); }
+    return r;
+  }
+  // Une entrée par ligne différente de chaque section : { z, n, a, x: nombre de fois }.
+  function sections(c) { const r = new Map(); for (const a of lignes(c.notes)) { const k = a.z + '|' + I.memo(a), v = r.get(k); if (v) v.x++; else r.set(k, { z: a.z, n: a.z || 'Le chant', a, x: 1 }); } return [...r.values()]; }
+  const passagesDe = c => { const vus = Methode.decouper(c.notes), l = (c.parties.length ? c.parties.map(p => vus.find(v => v.n === p.n)).filter(Boolean) : vus), zones = lignes(c.notes); return (l.length ? l : vus).map(v => { const a = v.a.filter(s => I.accord(s)); return { n: v.n, a: Object.assign(a, { z: zones.find(y => I.memo(y) === I.memo(a))?.z }) }; }).filter(v => v.a.length); };
   const technique = (c, a) => Techniques.lire(c.idees.te.find(x => x.s === I.memo(a))?.k)?.id || '';
+  const dedans = (x, a) => x.z === undefined || a.z === undefined || x.z === a.z;
   // Façon de jouer de chaque accord : { indice: technique }. Une idée de ligne vaut pour tous ses accords.
-  const placees = (c, a) => { const s = I.memo(a), k = technique(c, a); return { ...(k ? Object.fromEntries(a.map((_, i) => [i, k])) : {}), ...Object.fromEntries(c.idees.pl.filter(x => x.s === s && x.i < a.length && Techniques.lire(x.k)).map(x => [x.i, x.k])) }; };
+  const placees = (c, a) => { const s = I.memo(a), k = technique(c, a); return { ...(k ? Object.fromEntries(a.map((_, i) => [i, k])) : {}), ...Object.fromEntries(c.idees.pl.filter(x => x.s === s && dedans(x, a) && x.i < a.length && Techniques.lire(x.k)).map(x => [x.i, x.k])) }; };
   const aIdees = c => c.idees.te.length || c.idees.pl.length || c.idees.pa.length || c.idees.ph.length || c.idees.g || c.idees.d;
-  const gardees = (c, a) => { const s = I.memo(a); return Object.fromEntries(c.idees.pa.filter(x => x.s === s).map(x => [x.i, x.a])); };
+  const gardees = (c, a) => { const s = I.memo(a); return Object.fromEntries(c.idees.pa.filter(x => x.s === s && dedans(x, a)).map(x => [x.i, x.a])); };
   const phraseGardee = (c, a) => c.idees.ph.find(x => x.s === I.memo(a))?.f;
   // Ton du chant, écrit par Daniel ou trouvé d'après les accords : [nom, mineur].
   let memoTon = ['', null];
@@ -71,7 +79,7 @@ const EcransChant = o => {
       <div class="l">${bouton('prog', 'Écouter', 'pjouer', '', 'b large')}</div><div class="tempo"><button class="b c" data-a="ptempo" data-v="-4" aria-label="Plus lent">−</button><p><b>${tempo(c)}</b> par minute</p><button class="b c" data-a="ptempo" data-v="4" aria-label="Plus vite">+</button></div>
       <label class="champ">Durée de chaque accord<select id="p-temps">${options([[1, '1 temps'], [2, '2 temps'], [3, '3 temps'], [4, '4 temps, une mesure'], [8, '8 temps, deux mesures']], c.temps)}</select></label></div>
     <div class="carte" style="background:var(--citron)"><h2 style="margin:0;font-size:23px">L'appli t'écoute</h2><p style="margin-top:4px">Joue sur ton piano, avec le micro ou un câble. Elle dit si l'accord est bon.</p><button class="b large" data-a="ecouvrir">M'écouter jouer</button>${ec ? `<p style="margin-top:12px"><b>Dernière écoute, ${h(ec.s)} : ${ec.ok} sur ${ec.n}.</b> ${h(ec.t)}</p>` : ''}</div>
-    <div class="carte" style="background:var(--orange)"><h2 style="margin:0;font-size:23px">Idées pour ce chant</h2><p style="margin-top:4px">Touche un accord du chant, essaie les idées des 5 niveaux et écoute-les à leur place dans la musique.</p><button class="b large" data-a="idouvrir">Voir les idées</button></div>
+    <div class="carte" style="background:var(--orange)"><h2 style="margin:0;font-size:23px">Idées pour ce chant</h2><p style="margin-top:4px">Choisis une section du chant et ses accords. Essaie les idées des 5 niveaux, à deux mains, à leur place dans la musique.</p><button class="b large" data-a="idouvrir">Voir les idées</button></div>
     ${a ? `<div class="carte"><h3>Mes idées gardées</h3>${c.idees.te.map((x, i) => !Techniques.lire(x.k) ? '' : `<div class="lb"><span style="min-width:0"><b>${h(Techniques.lire(x.k).nom)}</b><br><span class="petit">${h(l.find(p => I.memo(p.a) === x.s)?.n || 'Autre passage')}</span></span><button class="b c" data-a="idvoir" data-v="${i}">Ouvrir</button></div>`).join('')}${c.idees.pl.length ? `<div class="lb"><span><b>${c.idees.pl.length} accord${c.idees.pl.length > 1 ? 's' : ''} à ta façon</b><br><span class="petit">${h([...new Set(c.idees.pl.map(x => Techniques.lire(x.k)?.nom).filter(Boolean))].join(', '))}</span></span><button class="b c" data-a="idouvrir">Ouvrir</button></div>` : ''}${c.idees.pa.length ? `<div class="lb"><span><b>${c.idees.pa.length} accord${c.idees.pa.length > 1 ? 's' : ''} de passage</b><br>${[...new Set(c.idees.pa.map(x => x.a))].map(x => nomD(x, c)).join(', ')}</span><button class="b c" data-a="idouvrir" data-v="passage">Ouvrir</button></div>` : ''}${c.idees.g || c.idees.d ? '<div class="lb"><span><b>Arpège</b><br>dans tout le chant</span><button class="b c" data-a="idvider" data-v="ar">Retirer</button></div>' : ''}${c.idees.ph.length ? '<div class="lb"><span><b>Phrases</b><br>à la fin d’un passage</span><button class="b c" data-a="idvider" data-v="ph">Retirer</button></div>' : ''}</div>` : ''}`;
   }
   const passageChoisi = (c, l) => { const n = c.parties[W.sel]?.n, i = l.findIndex(p => p.n === n); return i >= 0 ? i : 0; };
@@ -163,7 +171,7 @@ const EcransChant = o => {
     pboite: () => { const c = chant(); jouer('boite', partitionChant(c, P.avec && aIdees(c), E.demi), c, false); },
     ptempo: v => { const c = chant(); Jeu.arreter(); D.ecrire(E.ouvert, { ...c, tempo: Math.min(160, Math.max(40, tempo(c) + +v)) }); dessiner(); },
     chretour: () => { Jeu.arreter(); quitterEcoute(); W.sous = 'atelier'; dessiner(true); },
-    idouvrir: () => { Jeu.arreter(); $('#boite').close(); W.sous = 'passages'; o.morceau().tout(); aller('chants'); },
+    idouvrir: () => { Jeu.arreter(); $('#boite').close(); W.sous = 'passages'; o.morceau().debut(); aller('chants'); },
     idvoir: v => { const c = chant(), l = passagesDe(c), x = c.idees.te[v]; W.sous = 'idees'; o.idees().voir(Math.max(0, l.findIndex(p => I.memo(p.a) === x.s)), x.k); aller('chants'); }, idvider: v => { const c = chant(); ecrireIdees(c, v === 'ph' ? { ph: [] } : { g: '', d: '' }); },
     ecouvrir: v => { const c = chant(), l = passagesDe(c); L.s = passageChoisi(c, l); L.arpege = v === 'arpege'; L.avec = false; L.lent = 0; Jeu.arreter(); $('#boite').close(); quitterEcoute(); L.etape = 'choix'; W.sous = 'ecoute'; aller('chants'); },
     lmicro: async () => { Jeu.arreter(); o.silence(); Metro.audio(); if (!await Ecoute.micro()) return; if (D.reglages().essai) L.etape = 'pret'; else actions.lessai(); dessiner(true); }, lmidi: async () => { o.silence(); if (await Ecoute.midi()) { L.etape = 'pret'; dessiner(true); } },
@@ -179,7 +187,7 @@ const EcransChant = o => {
   }
   // Après chaque dessin : le son et le micro s'arrêtent si l'écran a changé.
   function apres() { if (P.cle && P.ou !== lieu()) Jeu.arreter(); if (E.vue !== 'chants' || !['ecoute', 'idees'].includes(W.sous)) quitterEcoute(); if (P.k >= 0) allumer(); }
-  const outils = { chant, passages: passagesDe, passagesDe: id => { const c = D.lire(id); return c && !c.supprime && c.notes ? passagesDe(c) : null; }, ton, tempo, touches, technique, lignes, placees, gardees, nom: (c, s) => nomD(s, c), noms: (notes, a) => [...new Set(notes.map(n => nomNote(n.midi, a)))].join(', '),
+  const outils = { chant, passages: passagesDe, passagesDe: id => { const c = D.lire(id); return c && !c.supprime && c.notes ? passagesDe(c) : null; }, ton, tempo, touches, technique, lignes, sections, placees, gardees, nom: (c, s) => nomD(s, c), noms: (notes, a) => [...new Set(notes.map(n => nomNote(n.midi, a)))].join(', '),
     garder: (c, a, k) => D.ecrire(E.ouvert, { ...c, idees: { ...c.idees, pl: c.idees.pl.filter(x => x.s !== I.memo(a)), te: [...c.idees.te.filter(x => x.s !== I.memo(a)), ...(k ? [{ s: I.memo(a), k }] : [])] } }) };
   return { cartes, boutonsBoite, outils, petitDegre, degre, vues: { ecoute: vueEcoute }, actions, change, apres, stop: () => Jeu.arreter(), cacher: () => { Jeu.arreter(); if (Ecoute.etat.type) { quitterEcoute(); if (W.sous === 'ecoute') dessiner(); } } };
 };

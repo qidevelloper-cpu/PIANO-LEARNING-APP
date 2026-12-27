@@ -178,7 +178,7 @@ const Musique = (() => {
     const a = lireAccord(symbole), t = ton && hauteur(ton); if (!a || !t) return null; const x = (a.pc - t.pc + 12) % 12, G = DIATONIQUES[mineur ? 'm' : 'M'], suite = hauteur(String(symbole).trim().split('/')[0]).reste, petit = c => c.toLowerCase(), chiffreDe = d => G[d] === 'm' ? petit(CHIFFRES[d]) : G[d] === 'd' ? petit(CHIFFRES[d]) + '°' : CHIFFRES[d];
     const sept = /^(m7(♭|b)5|ø)/.test(suite) ? 'ø7' : /^(dim7|°7|o7)/.test(suite) ? '°7' : a.q === 'd' ? '°' : /^(aug|\+)/.test(suite) ? '+' : /sus/.test(suite) ? 'sus' : (suite.match(/^m?(maj7|ma7|maj9|7|9|11|13|6)/)?.[1] || '').replace('ma7', 'maj7'), cible = (p, r) => { const v = (x + p) % 12; return G[v] && v !== 0 ? { r: r + '/' + chiffreDe(v), de: ecrireVise((t.pc + v) % 12, t.pc, mineur) + (G[v] === 'm' ? 'm' : G[v] === 'd' ? '°' : '') } : null; };
     const chezLui = !!G[x]?.includes(a.q) && (!a.dom || x === 7 || mineur && x === 10);
-    if (!chezLui) { const v = a.q === 'M' && !/sus|maj|^6/.test(suite) && !(x === 5 && a.dom) ? cible(5, 'V' + (a.dom ? sept : '')) : a.q === 'd' && !G[x] ? cible(1, 'vii' + sept) : null; if (v) return { ...v, hors: true }; }
+    if (!chezLui) { const v = a.q === 'M' && !/sus|maj|^6/.test(suite) && !(x === 5 && a.dom) ? cible(5, 'V' + (a.dom ? sept : '')) : a.q === 'd' && !G[x]?.includes('d') ? cible(1, 'vii' + sept) : null; if (v) return { ...v, hors: true }; }
     return { r: (a.q === 'M' ? CHIFFRES[x] : petit(CHIFFRES[x])) + sept, de: '', hors: !G[x]?.includes(a.q) };
   }
   const ecrireVise = (pc, ton, mineur) => (enBemols(ton, mineur) ? BEMOLS : DIESES)[pc];

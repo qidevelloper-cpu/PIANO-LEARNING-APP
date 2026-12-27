@@ -132,7 +132,7 @@ const EcransIdees = o => {
   function vueIdees() { const c = X.chant(); if (!c || !X.passages(c).length) { W.sous = 'liste'; return versListe(); } return ({ niveaux, liste, fiche, entrainement, etape, bilan })[S.page](c); }
   const aller2 = n => { Jeu.arreter(); if (n.page !== 'etape') couper(); Object.assign(S, { t: null, ...n }); dessiner(true); };
   const actions = {
-    tniveaux: () => aller2({ page: 'niveaux' }), tniveau: v => aller2({ page: 'liste', niv: +v }), tvoir: v => { const x = T.lire(v); aller2({ page: 'fiche', k: v, niv: x.niveau }); }, tchant: () => { Jeu.arreter(); const k = S.k; W.sous = 'passages'; o.morceau().essayer(S.s, S.i, k); dessiner(true); },
+    tniveaux: () => aller2({ page: 'niveaux' }), tniveau: v => aller2({ page: 'liste', niv: +v }), tvoir: v => { const x = T.lire(v); aller2({ page: 'fiche', k: v, niv: x.niveau }); }, tchant: () => { Jeu.arreter(); const k = S.k; W.sous = 'passages'; o.morceau().essayer(passage(X.chant()).a, S.i, k); dessiner(true); },
     taccord: v => { Jeu.arreter(); S.i = +v; dessiner(); }, tvit: v => { Jeu.arreter(); S.lent = +v === 1; dessiner(); },
     tjouer: v => { const c = X.chant(), p = entier(c); x = depuis(p, S.i); jouer(v, T.uneMain(x, v), vitesse(c), { de: x.de }); },
     tgarder: () => { const c = X.chant(), a = passage(c).a, oui = X.technique(c, a) === S.k; X.garder(c, a, oui ? '' : S.k); dessiner(); dire(oui ? 'Idée retirée du chant' : 'Gardée pour ce passage du chant'); },

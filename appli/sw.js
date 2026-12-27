@@ -1,5 +1,5 @@
 // Garde l'appli sur l'appareil pour l'ouvrir sans internet. VERSION est écrite par tools/version.py.
-const VERSION = 'piano-f7b6cc5d86';
+const VERSION = 'piano-540647368c';
 const FICHIERS = ['./', 'index.html', 'musique.js', 'metronome.js', 'voix.js', 'programme.js', 'cahier.js', 'accords.js', 'methode.js', 'objectifs.js', 'mes-donnees.js', 'donnees.js', 'idees.js', 'ecoute.js', 'jeu.js', 'ecrans-chant.js', 'techniques.js', 'ecrans-idees.js', 'ecrans-morceau.js', 'feuille.js', 'ecrans-pdf.js', 'video.js', 'ecrans-video.js', 'app.js', 'manifest.webmanifest',
   'polices/archivo.woff2', 'polices/caveat-brush.woff2', 'icones/icone-180.png', 'icones/icone-192.png', 'icones/icone-512.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(VERSION).then(c => c.addAll(FICHIERS.map(f => new Request(f, { cache: 'reload' }))))));

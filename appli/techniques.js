@@ -1,4 +1,4 @@
-// 45 techniques d'accompagnement, en 5 niveaux. Chacune dit ce que joue chaque main, avec quels doigts et à quel moment.
+// 49 techniques d'accompagnement, en 5 niveaux. Chacune dit ce que joue chaque main, avec quels doigts et à quel moment.
 // Logique pure. Main gauche sous le Do du milieu (60), main droite à partir de lui : tout tient sur 61 touches (36 à 96).
 const Techniques = (() => {
   const N = typeof module !== 'undefined' && typeof Musique === 'undefined', M = N ? require('./musique.js') : Musique, A = N ? require('./accords.js') : Accords, I = N ? require('./idees.js') : Idees;
@@ -24,7 +24,7 @@ const Techniques = (() => {
     const G2 = auDessus(pcs, B + 5), G3 = B + 12, droite = o.avant ? proche(a, o.avant) : proche(a, null), base = position(a, 0).at(-1) > 76 ? serre(pcs, 60) : position(a, 0), suivant = b || a, B2 = 36 + suivant.basse, tierceB = pcs[1];
     const septieme = a.notes[3]?.pc ?? (a.q === 'M' ? (mod(a.pc - t.pc) === 7 ? mod(a.pc + 10) : mod(a.pc + 11)) : a.q === 'd' ? mod(a.pc + 9) : mod(a.pc + 10));
     const faire = (pc, q) => A.faire(mod(pc), q), voix = x => proche({ notes: x.notes }, droite);
-    return { a, b: suivant, seul: !b, T: o.duree, i: o.i, fin: o.fin, t, gamme, penta, pcs, marche, B, B2, G2, G3, D: droite, base, haut: droite.at(-1), septieme, tierceB, faire, voix, mineur: a.notes.some(x => x.pc === mod(a.pc + 3)) && !a.notes.some(x => x.pc === mod(a.pc + 4)) };
+    return { a, b: suivant, nomTon: o.ton || 'Do', seul: !b, T: o.duree, i: o.i, fin: o.fin, t, gamme, penta, pcs, marche, B, B2, G2, G3, D: droite, base, haut: droite.at(-1), septieme, tierceB, faire, voix, mineur: a.notes.some(x => x.pc === mod(a.pc + 3)) && !a.notes.some(x => x.pc === mod(a.pc + 4)) };
   }
   const tenue = (x, d = MESURE) => [n(0, [x.B, x.G2], d)], basse = (x, d = MESURE) => [n(0, x.B, d)], calme = x => suite([x.B, x.G2, x.G3, x.G2], 1);
   // Accord de passage sur les derniers temps : passe rend { basse, accord } ; avant, l'accord normal.
@@ -83,6 +83,14 @@ const Techniques = (() => {
     trilledouble: [4, 'Trille en tierces', 'Le trille à deux notes. Très brillant, très difficile.', 'Droite : doigts 1 et 3, puis 2 et 4.', x => { const a = x.marche(x.D[1] - 1, 1), p = [[a, x.marche(a, 2)], [x.marche(a, 1), x.marche(a, 3)]]; return { G: tenue(x), D: [...suite(Array.from({ length: 12 }, (_, k) => p[k % 2]), .25), n(3, p[0], 1)] }; }],
     solo: [4, 'Solo improvisé', 'Une phrase différente sur chaque accord, avec la gamme de 5 notes. Change-la ensuite à ta façon.', 'Garde la gauche calme. Laisse des silences.', x => { const r = [[0, .5, 1, 1.5, 2.5, 3], [.5, 1, 1.5, 2.5, 3.5], [0, 1, 1.5, 2, 3], [.5, 1.5, 2, 2.5, 3]][x.i % 4], d = [[1, 1, 1, -1, 1, -1], [-1, 1, 1, 1, -1], [1, -1, -1, 1, 1], [1, 1, -1, 1, -1]][x.i % 4]; let m = x.marche(x.haut - 1, 1, x.penta); return { G: calme(x), D: r.map((t, k) => { const y = n(t, m, (r[k + 1] ?? 4) - t); m = x.marche(m, d[k], x.penta); if (m < 60) m = x.marche(m, 2, x.penta); return y; }) }; }]
   };
+  // Phrases sur les 5 notes du ton, une par accord. La gauche tient, la droite chante.
+  const phrase = id => x => { const l = I.phrase(id, x.nomTon, x.mineurTon), de = l.some(y => y.midi < 62) ? 12 : 0; let t = 0; return { G: tenue(x), D: l.map(y => { const r = n(t, y.midi + de, y.d); t += y.d; return r; }) }; };
+  Object.assign(T, {
+    phmonte: [0, 'Phrase qui monte', 'Quatre notes qui montent. Joue-la quand la voix se tait.', 'La gauche tient. La droite chante une note à la fois.', phrase('monte')],
+    phdouce: [0, 'Phrase plus douce', 'Elle descend vers la note de la maison. Bien pour finir.', 'La gauche tient. La dernière note dure 2 temps.', phrase('descend')],
+    phquestion: [0, 'Phrase question', 'Elle reste en l’air : la voix répond après.', 'La gauche tient. Les notes montent sans se presser.', phrase('question')],
+    phtourne: [1, 'Phrase qui tourne', 'Elle tourne autour d’une note, comme en gospel.', 'La gauche tient. La droite joue 5 notes rapides, puis se pose.', phrase('tourne')]
+  });
   const LISTE = Object.entries(T).map(([id, [niveau, nom, dit, mains]]) => ({ id, niveau, nom, dit, mains }));
   const lire = id => LISTE.find(x => x.id === id) || null;
 
