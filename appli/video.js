@@ -27,6 +27,11 @@ const Video = (() => {
     if (cote === 'b' && l[i + 1]) return decaler(l, i + 1, d); if (cote === 'a' && i) return decaler(l, i, d);
     return l.map((p, k) => k !== i ? p : cote === 'a' ? { ...p, a: rond(Math.min(p.b - COURT, Math.max(0, p.a + d))) } : { ...p, b: rond(Math.min(duree, Math.max(p.a + COURT, p.b + d))) });
   }
+  // Petits passages difficiles : un moment précis, à l'intérieur d'une partie.
+  const difficile = (t, duree) => { const a = rond(Math.max(0, Math.min(t - 2, duree - 4))); return { a, b: rond(Math.min(duree, a + 4)), fois: 0 }; };
+  const reglerDifficile = (x, cote, d, duree) => cote === 'a' ? { ...x, a: rond(Math.min(x.b - 1, Math.max(0, x.a + d))) } : { ...x, b: rond(Math.min(duree, Math.max(x.a + 1, x.b + d))) };
+  // Après un nouveau découpage, chaque passage difficile rejoint la partie qui contient son milieu.
+  const ranger = (l, durs) => l.map((p, i) => { const { dur, ...r } = p, m = durs.filter(x => { const t = (x.a + x.b) / 2; return (t >= p.a || !i) && (t < p.b || i === l.length - 1); }); return m.length ? { ...r, dur: m } : r; });
   // Coupe au milieu de chaque silence assez long. son : échantillons mono entre -1 et 1.
   function silences(son, freq, mini = 6) {
     const pas = Math.round(freq * .05), v = []; for (let i = 0; i + pas <= son.length; i += pas) { let s = 0; for (let k = i; k < i + pas; k++) s += son[k] * son[k]; v.push(Math.sqrt(s / pas)); }
@@ -39,6 +44,6 @@ const Video = (() => {
   const DELAIS = [1, 1, 3, 7, 21];
   // « Bien » ne fait monter la jauge qu'une fois par rendez-vous : la mémoire a besoin de jours.
   function noter(p, avis, auj, plus) { const due = !p.revoir || p.revoir <= auj; if (avis === 'bien' && !due) return { ...p, fois: p.fois + 1 }; const e = avis === 'bien' ? Math.min(ETAPES, p.e + 1) : avis === 'oublie' ? Math.max(0, p.e - 1) : p.e; return { ...p, e, fois: p.fois + 1, revoir: plus(auj, avis === 'bien' ? DELAIS[e] : 1) }; }
-  return { ETAPES, idYoutube, horloge, bornes, egales, chapitres, couper, joindre, decaler, regler, silences, part, prochaine, noter };
+  return { ETAPES, idYoutube, horloge, bornes, egales, chapitres, couper, joindre, decaler, regler, difficile, reglerDifficile, ranger, silences, part, prochaine, noter };
 })();
 if (typeof module !== 'undefined') module.exports = Video;

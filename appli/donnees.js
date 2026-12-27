@@ -43,7 +43,7 @@ const Donnees = (() => {
       if (estObjet(d.jours)) for (const [k, v] of Object.entries(d.jours)) if (/^\d\d$/.test(k) && estObjet(v)) jours[k] = { fait: (Array.isArray(v.fait) ? v.fait : []).filter(x => typeof x === 'string').slice(0, 9), min: entier(v.min, 0, 1440, 0) };
       return { maj, jours };
     }
-    if (id === 'reglages') return { maj, duree: [30, 60, 120].includes(d.duree) ? d.duree : 60, semestre: entier(d.semestre, 0, 5, 0), semaine: entier(d.semaine, 0, 25, 0), voix: !!d.voix, essai: !!d.essai, allure: [1, 1.5, 2].includes(d.allure) ? d.allure : 2, metro: estObjet(d.metro) ? d.metro : null,
+    if (id === 'reglages') return { maj, duree: [30, 60, 120].includes(d.duree) ? d.duree : 60, semestre: entier(d.semestre, 0, 5, 0), semaine: entier(d.semaine, 0, 25, 0), voix: !!d.voix, simple: !!d.simple, essai: !!d.essai, allure: [1, 1.5, 2].includes(d.allure) ? d.allure : 2, metro: estObjet(d.metro) ? d.metro : null,
       blocs: (Array.isArray(d.blocs) ? d.blocs : []).filter(b => estObjet(b) && /^[a-z0-9-]{1,20}$/.test(b.id) && texte(b.t, 40).trim()).slice(0, 9).map(b => ({ id: b.id, t: texte(b.t, 40).trim(), min: entier(b.min, 1, 240, 10), note: texte(b.note, 120) })) };
     if (id.startsWith('act-')) return estJour(d.date) ? { maj, date: d.date, type: ACTIVITES.includes(d.type) ? d.type : 'Autre', min: entier(d.min, 0, 600, 0), note: texte(d.note, 500), chant: /^chant-[a-z0-9]{1,40}$/.test(d.chant) ? d.chant : '' } : null;
     if (id === 'cours') {
@@ -63,9 +63,10 @@ const Donnees = (() => {
     if (id === 'objectifs') { const ex = {}; if (estObjet(d.ex)) for (const [k, v] of Object.entries(d.ex)) if (/^[a-z0-9-]{1,30}$/.test(k) && estObjet(v)) ex[k] = { n: entier(v.n, 0, 1000, 0), ...(/^[01]{1,10}$/.test(v.d) ? { d: v.d } : {}) }; return { maj, ex }; }
     if (id === 'acquis') { const liste = {}; if (estObjet(d.liste)) for (const [k, v] of Object.entries(d.liste)) if (/^[a-z0-9-]{1,30}$/.test(k) && v) liste[k] = true; return { maj, liste }; }
     if (id.startsWith('video-')) {
-      const titre = texte(d.titre, 120).trim(), sec = x => Number.isFinite(x) ? Math.min(36000, Math.max(0, Math.round(x * 10) / 10)) : 0; if (!titre) return null;
+      const titre = texte(d.titre, 120).trim(), sec = x => Number.isFinite(x) ? Math.min(36000, Math.max(0, Math.round(x * 10) / 10)) : 0, durs = l => { const r = (Array.isArray(l) ? l : []).filter(x => estObjet(x) && sec(x.b) > sec(x.a)).slice(0, 12).map(x => ({ a: sec(x.a), b: sec(x.b), fois: entier(x.fois, 0, 1e5, 0) })); return r.length ? { dur: r } : {}; };
+      const fiche = (Array.isArray(d.fiche) ? d.fiche : []).filter(estObjet).slice(0, 60).map(p => ({ n: texte(p.n, 60), p: texte(p.p, 1500), l: (Array.isArray(p.l) ? p.l : []).filter(x => estObjet(x) && /^[^<>&"[\]]{1,14}$/.test(x.s)).slice(0, 60).map(x => ({ s: x.s, d: !!x.d })) })); if (!titre) return null;
       return { maj, titre, yt: /^[\w-]{11}$/.test(d.yt) ? d.yt : '', duree: sec(d.duree), chant: /^chant-[a-z0-9]{1,40}$/.test(d.chant) ? d.chant : '', cree: estJour(d.cree) ? d.cree : jour(),
-        parties: (Array.isArray(d.parties) ? d.parties : []).filter(p => estObjet(p) && sec(p.b) > sec(p.a)).slice(0, 60).map((p, i) => ({ n: texte(p.n, 60).trim() || `Partie ${i + 1}`, a: sec(p.a), b: sec(p.b), e: entier(p.e, 0, 4, 0), revoir: estJour(p.revoir) ? p.revoir : '', fois: entier(p.fois, 0, 1e5, 0) })) };
+        parties: (Array.isArray(d.parties) ? d.parties : []).filter(p => estObjet(p) && sec(p.b) > sec(p.a)).slice(0, 60).map((p, i) => ({ n: texte(p.n, 60).trim() || `Partie ${i + 1}`, a: sec(p.a), b: sec(p.b), e: entier(p.e, 0, 4, 0), revoir: estJour(p.revoir) ? p.revoir : '', fois: entier(p.fois, 0, 1e5, 0), ...durs(p.dur) })), ...(fiche.length ? { fiche } : {}) };
     }
     if (id.startsWith('rythme-')) return texte(d.nom, 40) && estObjet(d.metro) ? { maj, nom: texte(d.nom, 40), metro: d.metro } : null;
     return null;

@@ -36,7 +36,7 @@ label.champ{display:block;font-weight:650;margin-top:14px}label.champ>*{margin-t
 nav{position:fixed;inset:auto 0 0;background:#fff;color:var(--noir);z-index:5;border-top:2px solid var(--noir);padding-bottom:env(safe-area-inset-bottom)}nav div{max-width:620px;margin:auto;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
 nav button{background:none;min-height:62px;padding:6px 0;font-size:13px;font-weight:650;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}nav button[aria-current=page]{background:var(--noir);color:#fff}
 svg.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;flex:none}
-#mini{position:fixed;right:14px;bottom:78px;z-index:6}#mini[hidden]{display:none}
+#mini{position:fixed;right:14px;bottom:78px;z-index:6}#mini[hidden],#maj[hidden]{display:none}#maj{position:fixed;top:calc(8px + env(safe-area-inset-top));left:10px;right:10px;max-width:600px;margin:auto;z-index:9;display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--citron);color:var(--noir);border:3px solid var(--noir);border-radius:18px;padding:7px 8px 7px 14px;font-weight:750}
 #bulle{position:fixed;left:14px;right:14px;bottom:78px;max-width:592px;margin:auto;background:var(--noir);color:#fff;border:2px solid #fff;border-radius:16px;padding:8px 8px 8px 16px;z-index:9;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px}#bulle[hidden]{display:none}
 dialog{border:0;border-radius:24px;padding:20px;width:min(580px,calc(100% - 20px));max-height:calc(100% - 24px);color:var(--noir);background:#fff}dialog::backdrop{background:#141216cc}
 .bloc{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;border-radius:18px;padding:14px;color:var(--noir);margin-top:10px}.bloc:nth-child(odd){transform:rotate(-.7deg)}.bloc:nth-child(even){transform:rotate(.6deg)}.bloc.ok h3{text-decoration:line-through;text-decoration-thickness:3px}.bloc input{width:32px;height:32px}
@@ -110,10 +110,14 @@ body[data-vue=chants] main .b.c{background:#fff}
 .carte h2+.seg,.carte .seg+.seg,.carte p+.seg,main>p+.seg{margin-top:10px}.b.v:disabled{background:#5C5863;color:#fff}.grille .joue-ici{outline:0}
 #v-ecran{margin-top:12px;border-radius:18px;overflow:hidden;aspect-ratio:16/9;background:var(--noir);color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;scroll-margin:90px}#v-ecran>div{padding:14px}#v-ecran iframe,#v-ecran video{width:100%;height:100%;border:0;display:block;background:#000}#v-ecran .b{margin-top:10px}
 @media(max-width:359px){.m-niv button,.m-genres button{letter-spacing:-.8px;border-width:2px}.m-genres{gap:3px}.m-genres button{font-size:14px;min-width:0}.m-a{font-size:16px;letter-spacing:-.4px;padding:6px 0}.m-a .dg{padding:1px 3px}.v-choix .seg{grid-auto-flow:row;grid-template-columns:1fr 1fr}}
-.v-choix .seg,#v-zone p+.seg{margin-top:8px}
+.v-choix .seg,#v-zone p+.seg{margin-top:8px}.v-choix .seg{grid-auto-flow:row;grid-template-columns:repeat(3,minmax(0,1fr))}
 .v-barre{display:flex;gap:3px;margin-top:12px}.v-barre i{height:30px;border-radius:8px;min-width:2px;display:grid;place-items:center;font-style:normal;font-weight:900;font-size:15px;overflow:hidden}.v-barre.une i{border:2px solid var(--noir)}.v-barre.une .ici{outline:3px solid var(--noir);background:#fff!important}
 .v-carte{display:grid;grid-template-columns:26px minmax(0,1fr) 48px;gap:10px;align-items:center;width:100%;text-align:start;color:var(--noir);border-radius:20px;padding:12px 13px;margin-top:9px;line-height:1.3}.v-carte b{font-size:18px;font-weight:850;overflow-wrap:anywhere}.v-carte .v-num{font-size:26px;font-weight:900}.v-carte small{display:block;font-size:15px;font-weight:600}.v-prog{display:block;height:11px;border-radius:7px;background:#ffffffa6;border:2px solid var(--noir);margin-top:6px;overflow:hidden}.v-prog i{display:block;height:100%;background:var(--noir)}.v-joue{width:48px;height:48px;border-radius:50%;background:var(--noir);color:#fff;display:grid;place-items:center}
 .v-regle{display:grid;grid-template-columns:minmax(0,1fr) 62px 62px;gap:7px;align-items:center;margin-top:8px;line-height:1.2}.v-regle b{font-size:23px}.v-regle button,.v-rang button{min-height:52px;border-radius:16px;font-size:26px;font-weight:900;padding:0;background:var(--noir);color:#fff}.v-regle button:last-child,.v-rang button:last-child{background:var(--citron);color:var(--noir);border:3px solid var(--noir)}
+.simple .plus{display:none!important}.a-carte{display:grid;grid-template-columns:30px minmax(0,1fr) 14px;gap:12px;align-items:center;width:100%;text-align:start;color:var(--noir);border-radius:22px;padding:14px 15px;margin-top:9px;line-height:1.3;font-size:22px}.a-carte span b{display:block;font-size:19px;font-weight:850;overflow-wrap:anywhere}.a-carte small{font-size:15px;font-weight:600;overflow-wrap:anywhere}.a-signe{font-size:25px;font-weight:900;text-align:center}.a-simple{border:2px dashed currentColor;border-radius:20px;padding:8px 15px 13px;margin-top:14px}.a-mots{display:flex;flex-wrap:wrap;gap:7px;margin-top:8px}.a-mots button{min-height:46px;border-radius:14px;padding:4px 13px;background:#fff;color:var(--noir);font-weight:750;font-size:16px;text-align:start}
+.a-point{width:46px;height:46px;border-radius:50%;background:var(--violet);color:var(--noir);font-size:22px;font-weight:900;padding:0}.carte .m-tete{grid-template-columns:50px minmax(0,1fr) 46px;gap:8px}
+.v-dur{background:#fff;color:var(--noir);border-radius:20px;padding:9px 12px;margin-top:8px;border:3px solid transparent}.v-dur.on{border-color:var(--noir);background:#FFE3F1}.v-dur>button[data-a=vdur]{display:grid;grid-template-columns:22px minmax(0,1fr) 48px;gap:10px;align-items:center;width:100%;background:none;color:inherit;text-align:start;padding:0;line-height:1.3;font-size:16px}.v-dur small{display:block;font-size:15px;font-weight:600}
+.f-ac{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.f-ac button{min-width:56px;min-height:46px;border-radius:12px;background:var(--clair);color:var(--noir);font-weight:850;font-size:17px;padding:2px 10px}.f-ac .doute{background:var(--orange)}
 .vitesse{margin-top:14px}.vitesse input{appearance:none;-webkit-appearance:none;background:none;margin:0;display:block}.vitesse input::-webkit-slider-runnable-track{height:16px;border-radius:9px;background:#D5D1DD;border:2px solid var(--noir)}.vitesse input::-webkit-slider-thumb{-webkit-appearance:none;width:34px;height:34px;margin-top:-11px;border-radius:50%;background:var(--citron);border:3px solid var(--noir)}.vitesse input::-moz-range-track{height:14px;border-radius:9px;background:#D5D1DD}.vitesse input::-moz-range-thumb{width:28px;height:28px;background:var(--citron);border:3px solid var(--noir)}.v-rang{display:grid;grid-template-columns:58px 1fr 58px;gap:8px;align-items:center;margin-top:8px;text-align:center}.v-rang p b{font-size:28px;font-weight:900}.c-onglets{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px;margin:12px 0}.c-onglets button{min-height:48px;border-radius:14px;background:#fff;color:var(--noir);font-weight:800;font-size:15px;padding:0}.c-onglets [aria-pressed=true]{background:var(--noir);color:#fff}.v-part{padding:12px 0;border-top:1.5px solid var(--clair)}.v-part .l{margin-top:8px;gap:6px}.carte .v-part .b.c{background:var(--clair);padding:0 13px}
 .dg{display:inline-block;margin-left:5px;font-size:14px;font-weight:800;background:var(--noir);color:var(--citron);border-radius:7px;padding:1px 6px;line-height:1.35;vertical-align:middle;text-decoration:none;white-space:nowrap}.puces [aria-pressed=true] .dg{background:var(--citron);color:var(--noir)}.geant .dg,.t-gros .dg,.grand-ac .dg{font-size:.55em;border-radius:11px;padding:2px 11px;margin-left:10px}.suite button .dg{display:block;width:max-content;margin:3px auto 0}.suite-l .dg{display:block;width:max-content;max-width:100%;margin:2px auto;padding:1px 3px;letter-spacing:-.4px}.puces .ici{border-color:var(--noir)}
 .puces [data-a=ipaire]{flex-wrap:wrap;gap:3px;padding:6px 12px;max-width:100%}
@@ -137,10 +141,11 @@ body[data-vue=chants] main .b.c{background:#fff}
 <main id="page" tabindex="-1"><h1>Ton piano du jour</h1></main>
 <button id="mini" class="b v" data-a="stop" hidden>Arrêter</button>
 <div id="bulle" role="status" hidden></div>
+<div id="maj" role="status" hidden><span>Une nouvelle version est prête.</span><button class="b" data-a="majouvrir">Ouvrir</button></div>
 <dialog id="boite" aria-label="Fenêtre"></dialog>
 <div id="lecteur" role="region" aria-label="Lecture à voix haute" hidden></div>
 <nav aria-label="Menu"><div>
-<button data-a="vue" data-v="jour"><svg class="i" aria-hidden="true" viewBox="0 0 22 22"><path d="M3 9h16M5 4h12a2 2 0 012 2v11a2 2 0 01-2 2H5a2 2 0 01-2-2V6a2 2 0 012-2zM8 14l2 2 4-4"/></svg>Séance</button>
+<button data-a="vue" data-v="jour"><svg class="i" aria-hidden="true" viewBox="0 0 22 22"><path d="M3 10l8-7 8 7v8a1 1 0 01-1 1h-4v-6H8v6H4a1 1 0 01-1-1z"/></svg>Accueil</button>
 <button data-a="vue" data-v="chants"><svg class="i" aria-hidden="true" viewBox="0 0 22 22"><path d="M8 17V5l10-2v12"/><circle cx="5.500" cy="17" r="2.500"/><circle cx="15.500" cy="15" r="2.500"/></svg>Chants</button>
 <button data-a="vue" data-v="cercle"><svg class="i" aria-hidden="true" viewBox="0 0 22 22"><circle cx="11" cy="11" r="8.500"/><circle cx="11" cy="11" r="3"/><path d="M11 2.500v5.500M3.600 15.200l4.800-2.700M18.400 15.200l-4.800-2.700"/></svg>Cercle</button>
 <button data-a="vue" data-v="metronome"><svg class="i" aria-hidden="true" viewBox="0 0 22 22"><path d="M8 3h6l4 16H4zM11 14l6-9"/></svg>Rythme</button>
@@ -159,12 +164,17 @@ body[data-vue=chants] main .b.c{background:#fff}
 <script src="idees.js"></script>
 <script src="ecoute.js"></script>
 <script src="jeu.js"></script>
+<script src="analyse.js"></script>
 <script src="ecrans-chant.js"></script>
 <script src="techniques.js"></script>
 <script src="ecrans-idees.js"></script>
 <script src="ecrans-morceau.js"></script>
 <script src="feuille.js"></script>
 <script src="ecrans-pdf.js"></script>
+<script src="explications.js"></script>
+<script src="ecrans-aide.js"></script>
+<script src="faire-pdf.js"></script>
+<script src="ecrans-fiche.js"></script>
 <script src="video.js"></script>
 <script src="ecrans-video.js"></script>
 <script src="app.js"></script>

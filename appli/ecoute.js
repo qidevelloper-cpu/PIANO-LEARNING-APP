@@ -83,6 +83,7 @@ const Ecoute = (() => {
 
   /* Sources */
   const etat = { type: '', actif: false, erreur: '', pianos: [], piano: '' };
+  let brut = null; // Écoute d'une vidéo : le spectre va à analyse.js, sans chercher de notes.
   let flux = null, ctx = null, analyseur = null, boucle = null, acces = null, jeton = 0, ecouteurs = []; const recevoir = (...a) => ecouteurs.forEach(e => e[0](...a)), prevenir = () => ecouteurs.forEach(e => e[1]()), touches = new Map();
   const journal = []; // Derniers instants entendus : des numéros de notes, jamais du son.
   const rapport = () => `Accordage ${etat.cents || 0} centièmes, ${ctx?.sampleRate || 0} Hz\n${journal.join('\n')}`;
@@ -99,7 +100,7 @@ const Ecoute = (() => {
       const db = new Float32Array(analyseur.frequencyBinCount); etat.actif = true; prevenir();
       let x = 0, y = 0; journal.length = 0;
       boucle = setInterval(() => {
-        analyseur.getFloatFrequencyData(db); let r = analyser(db, ctx.sampleRate);
+        analyseur.getFloatFrequencyData(db); if (brut) return brut(db, ctx.sampleRate / TAILLE); let r = analyser(db, ctx.sampleRate);
         // L'accordage du piano est le même d'un instant à l'autre : on fait la moyenne.
         if (r.ecart) { x = x * .9 + r.ecart.x; y = y * .9 + r.ecart.y; r = analyser(db, ctx.sampleRate, enCents({ x, y, n: 1 })); }
         journal.push(`${Math.round(r.niveau)} dB : ${r.notes.map(n => n.midi + '/' + n.f.toFixed(2)).join(' ') || 'rien'}`); if (journal.length > 14) journal.shift(); etat.cents = Math.round(enCents({ x, y, n: 1 })); recevoir(r.notes, r.niveau);
@@ -124,7 +125,7 @@ const Ecoute = (() => {
   const choisir = id => { etat.piano = id; brancher(); };
   function echec(t) { couper(); Object.assign(etat, { actif: false, erreur: t }); prevenir(); return false; }
   function couper() { clearInterval(boucle); boucle = null; flux?.getTracks().forEach(t => { t.onended = null; t.stop(); }); flux = null; ctx?.close().catch(() => {}); ctx = analyseur = null; if (acces) { acces.onstatechange = null; for (const e of acces.inputs.values()) e.onmidimessage = null; } touches.clear(); }
-  function arreter() { jeton++; couper(); Object.assign(etat, { type: '', actif: false, erreur: '', pianos: [] }); }
-  return { etat, TAILLE, analyser, enCents, comparer, juge, progres, erreur, rapport, micro, midi, choisir, arreter, suivre: (r, p) => { ecouteurs.push([r, p]); } };
+  function arreter() { brut = null; jeton++; couper(); Object.assign(etat, { type: '', actif: false, erreur: '', pianos: [] }); }
+  return { etat, TAILLE, brancherBrut: f => { brut = f; }, analyser, enCents, comparer, juge, progres, erreur, rapport, micro, midi, choisir, arreter, suivre: (r, p) => { ecouteurs.push([r, p]); } };
 })();
 if (typeof module !== 'undefined') module.exports = Ecoute;

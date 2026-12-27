@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s), D = Donnees, M = Musique;
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const VUES = ['jour', 'chants', 'cercle', 'metronome', 'parcours'];
-const E = { vue: 'jour', filtre: 'tous', cherche: '', ouvert: null, demi: 0, instr: 'Ut', chrono: null, annuler: null, but: null, sem: null };
+const E = { vue: 'jour', filtre: 'tous', cherche: '', ouvert: null, demi: 0, instr: 'Ut', chrono: null, annuler: null, but: null, sem: null, page: '' };
 // Série de questions lancée depuis un objectif : notes à lire ou oreille.
 const Q = { type: '', i: 0, sur: 10, bons: 0, q: null, rep: null, touches: [] };
 const C = { onglet: 'accords', ton: 0, base: 0, prog: 0, sept: false, pos: 0, i: 0, change: '0', son: true, jeu: 'tenu', actif: false, gamme: 'pentaM', doigts: 'notes', g4: false, ga: '', gk: 0, gi: {}, n: -1, ecoute: null, bon: 0, total: 0 };
@@ -154,7 +154,7 @@ function vueCours() {
   if (x && CO.exo) return vueExoCours();
   if (x) {
     const i = L.indexOf(x), fams = x.livre.id === 'cycle' && x.ch ? Cahier.F.filter(f => f.ch === x.ch) : [], lu = ac['lu-' + x.id];
-    return `<button class="b c" style="margin-top:14px" data-a="coursliste">Tous les cours</button><article class="carte cours" style="margin-top:12px"><p class="petit doux">${h(x.livre.t)}${x.p ? `, page ${x.p}` : ''}</p><div class="l e" style="flex-wrap:nowrap;margin:4px 0 12px"><h2 style="margin:0;font-size:26px">${h(x.t)}</h2>${bVoix('cours-' + x.id, x.t)}</div><div data-texte="cours-${x.id}">${riche(x.x)}</div>
+    return `<button class="b c" style="margin-top:14px" data-a="coursliste">Tous les cours</button><article class="carte cours" style="margin-top:12px"><p class="petit doux">${h(x.livre.t)}${x.p ? `, page ${x.p}` : ''}</p><div class="l e" style="flex-wrap:nowrap;margin:4px 0 12px"><h2 style="margin:0;font-size:26px">${h(x.t)}</h2>${bVoix('cours-' + x.id, x.t)}</div>${Explications.COURS[x.id] ? `<div class="carte" style="background:#8FD3FF;margin-bottom:12px"><h3>Comme à 10 ans</h3><p>${h(Explications.COURS[x.id])}</p></div>` : ''}<div data-texte="cours-${x.id}">${riche(x.x)}</div>
     <label class="choix" style="margin-top:14px"><input type="checkbox" data-c="acquis" data-v="lu-${x.id}" id="lu-${x.id}"${lu ? ' checked' : ''}>J'ai lu et compris</label>
     </article>${exercicesCours(x.id)}${fams.length ? `<div class="carte" style="margin-top:10px"><h3>Questions du cahier sur ce cours</h3><div class="l" style="margin-top:10px">${fams.map(f => `<button class="b c" data-a="coursexo" data-v="${f.id}">${h(f.t)}</button>`).join('')}</div></div>` : ''}
     <div class="l e" style="margin-top:12px">${i ? `<button class="b c" data-a="lecon" data-v="${L[i - 1].id}">Précédent</button>` : '<span></span>'}${i < L.length - 1 ? `<button class="b" data-a="lecon" data-v="${L[i + 1].id}">Suivant : ${h(L[i + 1].t)}</button>` : ''}</div>`;
@@ -177,9 +177,10 @@ function contenuBloc(b) {
   return b.note ? ligne(b.note) : '';
 }
 function vueJour() {
+  if (E.page !== 'seance') return Aide.vue();
   const j = D.jour(), a = D.auJournal(j), d = new Date(), lundi = D.plus(j, -((d.getDay() + 6) % 7)), revoir = D.aRevoir(j), col = ['--citron', '--clair', '--violet', '--orange', '--rose'];
   const total = D.totalMinutes(), B = blocsSeance(), duree = B.reduce((s, b) => s + b.min, 0);
-  return `<h1>${duree === 60 ? 'Ton heure' : duree === 120 ? 'Tes 2 heures' : `Tes ${duree} minutes`}<br>de piano <span class="main" style="color:var(--violet)">du jour</span></h1>${carteCulte()}
+  return `<button class="b c" style="margin-bottom:14px" data-a="apage" data-v="">Accueil</button><h1>${duree === 60 ? 'Ton heure' : duree === 120 ? 'Tes 2 heures' : `Tes ${duree} minutes`}<br>de piano <span class="main" style="color:var(--violet)">du jour</span></h1>${carteCulte()}
   <div style="margin-top:18px">${B.map((b, i) => { const ok = a.fait.includes(b.id), c = E.chrono?.id === b.id;
     return `<div class="bloc${ok ? ' ok' : ''}" style="background:var(${col[i % 5]})"><input type="checkbox" data-c="bloc" data-v="${b.id}" id="bloc-${b.id}"${ok ? ' checked' : ''} aria-label="${h(b.t)} terminé">
     <div><button data-a="aller" data-v="${b.id}" style="background:none;padding:0;text-align:start;min-height:46px"><h3>${h(b.t)}</h3><span class="desc">${contenuBloc(b)}</span></button></div>
@@ -214,7 +215,7 @@ function listeChants() {
 function vueChants() {
   const t = D.chants(), n = t.filter(c => c.statut === 'Su').length;
   return `<h1>À apprendre</h1>${ongletsTravail()}<p style="margin:14px 0 16px">${t.length ? `<b>${n}</b> su${n > 1 ? 's' : ''} sur <b>${t.length}</b>. Coche quand tu sais jouer.` : 'Chants, morceaux et vidéos que tu choisis toi-même.'}</p>
-  <div class="l"><button class="b" data-a="nouveau">Ajouter un chant</button><button class="b" data-a="nouvelexo">Ajouter un exercice</button><button class="b c" data-a="coller">Coller une liste</button></div><button class="b v large" data-a="pdfchoisir">Ajouter un chant depuis un PDF</button><p class="petit" style="margin-top:6px">L’appli lit les accords et les paroles du PDF.</p><button class="b large" style="background:var(--rose);color:var(--noir)" data-a="vajout">Ajouter une vidéo à découper</button>${Films.liste()}${t.length && D.videos().length ? '<h2>Mes chants et morceaux</h2>' : ''}
+  <div class="l"><button class="b" data-a="nouveau">Ajouter un chant</button><button class="b plus" data-a="nouvelexo">Ajouter un exercice</button><button class="b c plus" data-a="coller">Coller une liste</button></div><button class="b v large" data-a="pdfchoisir">Ajouter un chant depuis un PDF</button><p class="petit" style="margin-top:6px">L’appli lit les accords et les paroles du PDF.</p><button class="b large" style="background:var(--rose);color:var(--noir)" data-a="vajout">Ajouter une vidéo à découper</button>${Films.liste()}${t.length && D.videos().length ? '<h2>Mes chants et morceaux</h2>' : ''}
   <input id="cherche" type="search" placeholder="Chercher un titre" aria-label="Chercher un titre" value="${h(E.cherche)}" style="margin:14px 0 8px">
   <div class="filtres" role="group" aria-label="Filtrer">${FILTRES.map(([v, x]) => `<button data-a="filtre" data-v="${v}" aria-pressed="${E.filtre === v}">${x}</button>`).join('')}</div><div id="liste">${listeChants()}</div>`;
 }
@@ -265,7 +266,7 @@ function boiteChant(id) {
   <h2>Tu viens de le jouer ?</h2><div class="seg"><button data-a="avis" data-v="oublie" style="background:var(--rose)">Oublié</button><button data-a="avis" data-v="difficile" style="background:var(--orange)">Difficile</button><button data-a="avis" data-v="bien" style="background:var(--citron)">Bien</button></div>
   <p class="aide doux">Ta réponse fixe la prochaine révision.</p>
   <label class="champ">À retravailler<select id="d-freq">${options(FREQ, c.frequence)}</select></label>
-  ${c.notes ? `<h2>Paroles et accords</h2>${acc ? `<div class="l" style="margin-bottom:10px"><button class="b r" data-a="demi" data-v="-1" aria-label="Un demi-ton plus bas">−</button><span style="min-width:120px;text-align:center;font-weight:700">${ton ? h(ton) : E.demi ? (E.demi > 0 ? '+' : '−') + Math.abs(E.demi) + ' demi-ton' + (Math.abs(E.demi) > 1 ? 's' : '') : 'Ton écrit'}</span><button class="b r" data-a="demi" data-v="1" aria-label="Un demi-ton plus haut">+</button></div>` : ''}${acc ? Chant.boutonsBoite(c) + aideTon(c, h0) : ''}<div class="grille">${grille(c)}</div>` : ''}
+  ${c.notes ? `<h2>Paroles et accords</h2>${acc ? `<div class="l" style="margin-bottom:10px"><button class="b r" data-a="demi" data-v="-1" aria-label="Un demi-ton plus bas">−</button><span style="min-width:120px;text-align:center;font-weight:700">${ton ? h(ton) : E.demi ? (E.demi > 0 ? '+' : '−') + Math.abs(E.demi) + ' demi-ton' + (Math.abs(E.demi) > 1 ? 's' : '') : 'Ton écrit'}</span><button class="b r" data-a="demi" data-v="1" aria-label="Un demi-ton plus haut">+</button></div>` : ''}${acc ? Chant.boutonsBoite(c) + aideTon(c, h0) : ''}<div class="grille">${grille(c)}</div><button class="b large" data-a="pdfchant" data-v="${id}">Créer le PDF de ce chant</button>` : ''}
   <div class="l" style="margin-top:20px"><button class="b" data-a="modifier">Modifier</button><button class="b c" style="border:2px solid var(--noir)" data-a="supprimer">Supprimer</button></div>`);
 }
 
@@ -295,11 +296,11 @@ function vueAtelier() {
   <label class="choix" style="margin-top:8px"><input type="checkbox" data-c="dur" id="w-dur"${p.d ? ' checked' : ''}>Passage difficile</label>${p.e ? '<button class="b c" style="background:var(--clair)" data-a="reculer">Reculer d’une marche</button>' : ''}</div>
   ${conseil >= 0 && conseil !== W.sel ? `<button class="b v" style="margin-top:10px" data-a="passage" data-v="${conseil}">Conseil : passage ${conseil + 1} d'abord</button>` : ''}
   ${Chant.cartes(c)}
-  <h2>Le chant entier</h2><div class="carte"><label class="champ" style="margin-top:0">Tempo du chant<input id="w-tempo" type="number" inputmode="numeric" min="20" max="300" placeholder="72" value="${c.tempo || ''}"></label><p class="aide doux">Cherche-le en tapant le rythme dans l'onglet Rythme.</p>
+  <h2 class="plus">Le chant entier</h2><div class="carte plus"><label class="champ" style="margin-top:0">Tempo du chant<input id="w-tempo" type="number" inputmode="numeric" min="20" max="300" placeholder="72" value="${c.tempo || ''}"></label><p class="aide doux">Cherche-le en tapant le rythme dans l'onglet Rythme.</p>
   <div class="l" style="margin-top:12px"><button class="b" data-a="hasard">Partir au hasard</button><button class="b" style="background:var(--clair);color:var(--noir)" data-a="filer">Jouer sans arrêt</button></div>
   ${W.conseil ? `<p role="status" style="margin-top:12px;font-weight:700">${h(W.conseil)}</p>` : ''}${W.aide === 'filer' ? `<div style="margin-top:12px"><p>Joue tout. Une faute ? Continue. Combien d'arrêts ?</p>${seg('arrets', [[0, '0'], [1, '1'], [2, '2'], [3, '3 et +']], null, 'Nombre d’arrêts')}</div>` : ''}
   <p class="aide doux">${c.filage ? `Dernière fois, ${dateCourte(c.filage.d)} : ${c.filage.a === 0 ? 'aucun arrêt' : c.filage.a > 2 ? '3 arrêts ou plus' : c.filage.a + ' arrêt' + (c.filage.a > 1 ? 's' : '')}.` : tout ? 'Tous les passages sont prêts. Joue-le en entier.' : 'But : aucun arrêt, même avec des fautes.'}</p></div>
-  <button class="b c" style="margin-top:14px" data-a="recouper">Refaire le découpage</button>`;
+  <button class="b c plus" style="margin-top:14px" data-a="recouper">Refaire le découpage</button>`;
 }
 const etapeW = () => W.etapes[W.i], resteW = () => W.marche ? Math.max(0, Math.ceil((W.fin - Date.now()) / 1000)) : W.reste;
 const mmss = s => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
@@ -745,13 +746,13 @@ function vueMetro() {
   <p id="info" style="text-align:center;font-weight:650;min-height:24px;margin-top:10px"></p>
   <div class="temps" role="group" aria-label="Temps de la mesure">${r.accents.map((a, i) => `<button data-a="accent" data-v="${i}" style="--f:${a}" aria-label="Temps ${i + 1} : ${['muet', 'normal', 'fort'][a]}">${i + 1}</button>`).join('')}</div><p class="aide" style="text-align:center">Touche un temps : fort, normal ou muet</p>
   <h2>Rythmes prêts</h2><div class="l">${RYTHMES.map((x, i) => `<button class="b c" data-a="rythme" data-v="${i}">${x[0]}</button>`).join('')}</div>
-  <h2>Mes réglages</h2><div class="l">${D.rythmes().map(x => `<span class="l" style="gap:2px"><button class="b" data-a="mien" data-v="${x.id}">${h(x.nom)}</button><button class="b c r" data-a="oter" data-v="${x.id}" aria-label="Supprimer ${h(x.nom)}">×</button></span>`).join('')}<button class="b c" data-a="garder">Garder ce réglage</button></div>
-  <h2>Mesure et son</h2><div class="carte"><div style="display:grid;grid-template-columns:1fr 1fr;gap:0 10px"><label class="champ" style="margin-top:0">Temps${sel('temps', suite(1, 12))}</label><label class="champ" style="margin-top:0">Unité${sel('unite', [[4, 'Noire'], [8, 'Croche']])}</label><label class="champ">Entre les temps${sel('sous', [[1, 'Rien'], [2, '2 notes'], [3, '3 notes, triolet'], [4, '4 notes']])}</label><label class="champ">Son${sel('son', [['bois', 'Bois'], ['clic', 'Clic'], ['cloche', 'Cloche'], ['tambour', 'Tambour']])}</label></div>
+  <h2 class="plus">Mes réglages</h2><div class="l plus">${D.rythmes().map(x => `<span class="l" style="gap:2px"><button class="b" data-a="mien" data-v="${x.id}">${h(x.nom)}</button><button class="b c r" data-a="oter" data-v="${x.id}" aria-label="Supprimer ${h(x.nom)}">×</button></span>`).join('')}<button class="b c" data-a="garder">Garder ce réglage</button></div>
+  <h2 class="plus">Mesure et son</h2><div class="carte plus"><div style="display:grid;grid-template-columns:1fr 1fr;gap:0 10px"><label class="champ" style="margin-top:0">Temps${sel('temps', suite(1, 12))}</label><label class="champ" style="margin-top:0">Unité${sel('unite', [[4, 'Noire'], [8, 'Croche']])}</label><label class="champ">Entre les temps${sel('sous', [[1, 'Rien'], [2, '2 notes'], [3, '3 notes, triolet'], [4, '4 notes']])}</label><label class="champ">Son${sel('son', [['bois', 'Bois'], ['clic', 'Clic'], ['cloche', 'Cloche'], ['tambour', 'Tambour']])}</label></div>
   ${r.sous === 2 || r.sous === 4 ? `<label class="champ">Swing : <span id="v-swing">${r.swing}</span> %<input type="range" data-m="swing" id="m-swing" min="50" max="75" value="${r.swing}"></label>` : ''}<label class="champ">Volume : <span id="v-volume">${r.volume}</span> %<input type="range" data-m="volume" id="m-volume" min="0" max="100" value="${r.volume}"></label></div>
-  <h2>S'entraîner</h2><div class="carte">${o('decompte', 'Une mesure pour se préparer')}${o('vibre', 'Vibrer, si le téléphone le permet')}</div>
-  <div class="carte">${o('accel', 'Accélérer petit à petit')}${r.accel ? `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px"><label class="champ">Ajouter${sel('accelPas', [1, 2, 3, 4, 5, 8, 10].map(x => [x, '+' + x]))}</label><label class="champ">Toutes les${sel('accelMesures', [1, 2, 4, 8, 12, 16].map(x => [x, x + ' mes.']))}</label><label class="champ">Jusqu'à<input type="number" inputmode="numeric" data-m="accelBut" id="m-accelBut" min="20" max="300" value="${r.accelBut}"></label></div>` : ''}</div>
-  <div class="carte">${o('silence', 'Mesures muettes, pour tester ton rythme')}${r.silence ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label class="champ">Jouées${sel('silenceJoue', suite(1, 8))}</label><label class="champ">Muettes${sel('silenceMuet', suite(1, 8))}</label></div>` : ''}</div>
-  <div class="carte"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="champ" style="margin-top:0">Polyrythmie${sel('poly', [[0, 'Aucune'], ...suite(2, 9).map(([v]) => [v, v + ' contre ' + r.temps])])}</label><label class="champ" style="margin-top:0">Arrêt après${sel('minuterie', [[0, 'Jamais'], ...[1, 2, 5, 10, 15, 20, 30, 60].map(x => [x, x + ' min'])])}</label></div></div>`;
+  <h2 class="plus">S'entraîner</h2><div class="carte plus">${o('decompte', 'Une mesure pour se préparer')}${o('vibre', 'Vibrer, si le téléphone le permet')}</div>
+  <div class="carte plus">${o('accel', 'Accélérer petit à petit')}${r.accel ? `<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px"><label class="champ">Ajouter${sel('accelPas', [1, 2, 3, 4, 5, 8, 10].map(x => [x, '+' + x]))}</label><label class="champ">Toutes les${sel('accelMesures', [1, 2, 4, 8, 12, 16].map(x => [x, x + ' mes.']))}</label><label class="champ">Jusqu'à<input type="number" inputmode="numeric" data-m="accelBut" id="m-accelBut" min="20" max="300" value="${r.accelBut}"></label></div>` : ''}</div>
+  <div class="carte plus">${o('silence', 'Mesures muettes, pour tester ton rythme')}${r.silence ? `<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px"><label class="champ">Jouées${sel('silenceJoue', suite(1, 8))}</label><label class="champ">Muettes${sel('silenceMuet', suite(1, 8))}</label></div>` : ''}</div>
+  <div class="carte plus"><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="champ" style="margin-top:0">Polyrythmie${sel('poly', [[0, 'Aucune'], ...suite(2, 9).map(([v]) => [v, v + ' contre ' + r.temps])])}</label><label class="champ" style="margin-top:0">Arrêt après${sel('minuterie', [[0, 'Jamais'], ...[1, 2, 5, 10, 15, 20, 30, 60].map(x => [x, x + ' min'])])}</label></div></div>`;
 }
 
 /* Parcours */
@@ -853,7 +854,7 @@ function vueParcours() {
   <p style="margin-top:14px">Tous les accords de l'appli tiennent sur un clavier de 61 touches. Tu pourras donc jouer sur celui de ton église.</p>
   ${r.blocs.length ? '' : `<h2>Mon temps par jour</h2>${seg('duree', [[30, '30 min'], [60, '1 heure'], [120, '2 heures']], r.duree, 'Temps par jour')}`}${vueMaSeance()}
   ${Voix.dispo ? `<h2>Lecture à voix haute</h2>${caseVoix()}` : ''}<h2>Mes données</h2><p id="sauve">${SAUVE[D.etat]}</p><div class="l" style="margin-top:12px"><button class="b v" data-a="exporter">Copier ma sauvegarde</button><button class="b c" data-a="importer">Restaurer</button>${DANS_CLAUDE ? '' : '<button class="b c" data-a="fichier">Garder en fichier</button>'}</div>
-  ${DANS_CLAUDE ? '' : `<h2>Sur cet appareil</h2>${E.invite ? '<button class="b v" data-a="installer">Installer Piano learning</button>' : `<p>${installee() ? 'L’appli est installée. Elle marche sans internet.' : 'Pour l’installer : menu du navigateur, puis « Installer » ou « Sur l’écran d’accueil ».'}</p>`}`}${SIGNATURE}`;
+  ${DANS_CLAUDE ? '' : `<h2>Sur cet appareil</h2>${E.invite ? '<button class="b v" data-a="installer">Installer Piano learning</button>' : `<p>${installee() ? 'L’appli est installée. Elle marche sans internet.' : 'Pour l’installer : menu du navigateur, puis « Installer » ou « Sur l’écran d’accueil ».'}</p>`}`}<h2>Version</h2><p>Tu as la version <b>${NUMERO}</b>.</p>${DANS_CLAUDE ? '' : '<button class="b" style="margin-top:10px" data-a="majchercher">Chercher une mise à jour</button>'}${SIGNATURE}`;
 }
 
 /* Affichage */
@@ -865,16 +866,16 @@ function dessiner(haut) {
   document.querySelectorAll('nav button').forEach(b => b.dataset.v === E.vue ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('#mini').hidden = !Metro.etat.joue || E.vue === 'metronome' || E.vue === 'cercle' || (E.vue === 'chants' && ['guide', 'gestes'].includes(W.sous));
   if (haut) { scrollTo(0, 0); p.focus({ preventScroll: true }); } else if (cle && f !== document.activeElement) p.querySelector(cle)?.focus({ preventScroll: true });
-  garderLecture(); Chant.apres(); Films.apres(); Trucs.apres(); Morceau.apres();
+  garderLecture(); Chant.apres(); Films.apres(); Trucs.apres(); Morceau.apres(); Aide.retenir(); Aide.simplifier();
 }
 // Écrans du cercle qui ont leur propre adresse : cours, accords, ton.
 const sousCercle = () => ({ cours: () => '/cours' + (CO.lecon ? '/' + CO.lecon + (CO.exo ? '/' + CO.exo.id : '') : ''), dico: () => '/dico' + (X.page === 'accueil' ? '' : '/' + X.page), ton: () => '/ton' + (T.mode ? '/' + T.mode : '') })[C.onglet]?.() || '';
 // Adresse de l'écran : le bouton Retour du téléphone revient à l'écran d'avant.
-const adresse = () => '#' + E.vue + (E.vue === 'parcours' ? E.but ? '/' + E.but : '' : E.vue === 'cercle' ? sousCercle() : E.vue !== 'chants' || W.sous === 'liste' ? '' : '/' + W.sous + (W.sous === 'video' ? '/' + E.ouvert + Films.suite() : ['atelier', 'guide', 'idees', 'passages', 'ecoute', 'films'].includes(W.sous) ? '/' + E.ouvert + (W.sous === 'idees' ? Trucs.suite() : W.sous === 'passages' ? Morceau.suite() : '') : ''));
+const adresse = () => '#' + E.vue + (E.vue === 'jour' ? E.page && '/' + E.page : E.vue === 'parcours' ? E.but ? '/' + E.but : '' : E.vue === 'cercle' ? sousCercle() : E.vue !== 'chants' || W.sous === 'liste' ? '' : '/' + W.sous + (W.sous === 'video' ? '/' + E.ouvert + Films.suite() : ['atelier', 'guide', 'idees', 'passages', 'ecoute', 'films'].includes(W.sous) ? '/' + E.ouvert + (W.sous === 'idees' ? Trucs.suite() : W.sous === 'passages' ? Morceau.suite() : '') : ''));
 function lireAdresse() {
   const [v, s, id, exo] = location.hash.slice(1).split('/'); if (!VUES.includes(v)) return false;
   if (W.sous === 'guide' && s !== 'guide') quitterGuide();
-  E.vue = v; if (v === 'parcours') { E.but = O.lire(s) ? s : null; Q.type = ''; X.file = null; if (K.mode === 'exo') K.mode = 'accueil'; return true; } if (v === 'cercle') {
+  E.vue = v; if (v === 'jour') { E.page = ['seance', 'difficiles', 'jouer', 'mots'].includes(s) ? s : ''; return true; } if (v === 'parcours') { E.but = O.lire(s) ? s : null; Q.type = ''; X.file = null; if (K.mode === 'exo') K.mode = 'accueil'; return true; } if (v === 'cercle') {
     if (Metro.etat.joue && C.actif) Metro.arreter(); X.file = null; if (K.mode === 'exo') K.mode = 'accueil';
     if (s === 'cours') { C.onglet = 'cours'; CO.lecon = id || null; CO.exo = null; if (id && SUITES_COURS[id]?.includes(exo)) { CO.exo = { id: exo, vue: 'cercle' }; Object.assign(C, { prog: prog(exo), sept: !!M.PROGRESSIONS[prog(exo)].sept, i: 0, gi: {} }); } }
     else if (s === 'dico') { C.onglet = 'dico'; X.page = ['fiche', 'galerie'].includes(id) ? id : 'accueil'; X.app = null; }
@@ -909,15 +910,18 @@ const Chant = EcransChant({ D, M, A, E, W, h, $, seg, jauge, options, avecVoix, 
 const Trucs = EcransIdees({ D, M, E, W, h, $, seg, jauge, options, dessiner: x => dessiner(x), dire: t => dire(t), aller: v => aller(v), eveil, quand: j => quand(j), chant: Chant.outils, versListe: () => vueChants(), morceau: () => Morceau, silence: () => { finLecture(); if (LU.cle) Voix.arreter(); if (Metro.etat.joue) Metro.arreter(); } });
 
 // Le chant avec ses idées, place par place : voir ecrans-morceau.js.
-const Morceau = EcransMorceau({ D, E, W, h, $, seg, dessiner: x => dessiner(x), dire: t => dire(t), eveil, quand: j => quand(j), chant: Chant.outils, versListe: () => vueChants(), idees: () => Trucs, silence: () => { finLecture(); if (LU.cle) Voix.arreter(); if (Metro.etat.joue) Metro.arreter(); } });
+const Morceau = EcransMorceau({ point: (v, n) => Aide.point(v, n), D, E, W, h, $, seg, dessiner: x => dessiner(x), dire: t => dire(t), eveil, quand: j => quand(j), chant: Chant.outils, versListe: () => vueChants(), idees: () => Trucs, silence: () => { finLecture(); if (LU.cle) Voix.arreter(); if (Metro.etat.joue) Metro.arreter(); } });
 
 // Vidéos découpées en parties : voir ecrans-video.js.
-const Films = EcransVideo({ D, E, W, h, $, seg, jauge, options, dessiner: x => dessiner(x), dire: (t, f) => dire(t, f), aller: v => aller(v), ouvrirBoite: x => ouvrirBoite(x), eveil, quand: j => quand(j), liste: () => vueChants(), tete: c => teteChant(c, 'films'), ecouter: () => ACTIONS.ecouvrir(), silence: () => { finLecture(); if (LU.cle) Voix.arreter(); Chant.stop(); if (Metro.etat.joue) Metro.arreter(); } });
+// Accueil, recherche et explications : voir ecrans-aide.js.
+const Aide = EcransAide({ D, E, W, h, $, avecVoix, dessiner: x => dessiner(x), ouvrirBoite: x => ouvrirBoite(x), aller: v => aller(v), films: () => Films, onglet: v => ACTIONS.onglet(v), lecon: v => ACTIONS.lecon(v) });
+const Films = EcransVideo({ D, M, E, W, h, $, seg, jauge, options, dessiner: x => dessiner(x), dire: (t, f) => dire(t, f), aller: v => aller(v), ouvrirBoite: x => ouvrirBoite(x), eveil, quand: j => quand(j), liste: () => vueChants(), tete: c => teteChant(c, 'films'), ecouter: () => ACTIONS.ecouvrir(), silence: () => { finLecture(); if (LU.cle) Voix.arreter(); Chant.stop(); if (Metro.etat.joue) Metro.arreter(); } });
 
 // Chants ajoutés depuis un PDF : voir ecrans-pdf.js.
 const Pdf = EcransPdf({ D, h, $, options, dire: t => dire(t), dessiner: () => dessiner(), ouvrirBoite: x => ouvrirBoite(x), tons: TONS_LISTE, degre: (s, t, m) => t ? Chant.petitDegre(M.degreDe(Idees.propre(s), t, m)) : '', ouvrir: id => ACTIONS.ouvrir(id) });
 
 const ACTIONS = {
+  ...Aide.actions,
   ...Pdf.actions,
   ...Films.actions,
   ...Trucs.actions,
@@ -938,7 +942,7 @@ const ACTIONS = {
   qnote: v => { if (Q.rep !== null) return; const q = Q.q, juste = v === q.t, n = D.essais()[q.cle]?.n || 0; if (juste) D.noterEssai(q.cle, { n: n + 1 }); Metro.audio(); Metro.note(q.midi, 0, 1.6, .26); repondreQuestion(v, juste); },
   qrep: v => { if (Q.rep !== null || !Q.ecoute) return; const q = Q.q, juste = v === String(q.rep), cle = 'oreille-' + q.jeu; D.noterEssai(cle, O.suiteRep(D.essais()[cle], juste)); repondreQuestion(v, juste); },
   qtouche: v => { if (Q.rep !== null) return; const q = Q.q; Metro.audio(); Metro.note(+v, 0, 1, .26); Q.touches.push(+v); if (Q.touches.length < q.melodie.length) return dessiner(); const juste = Q.touches.every((m, i) => m === q.melodie[i]); if (juste) D.noterEssai('oreille-melodie', { n: Math.max(D.essais()['oreille-melodie']?.n || 0, q.melodie.length) }); repondreQuestion('fini', juste); },
-  vue: v => { quitterBut(); if (v === 'chants' && E.vue === v && W.sous !== 'guide') W.sous = 'liste'; aller(v); }, stop: () => Metro.arreter(), fermer: () => $('#boite').close(),
+  vue: v => { quitterBut(); if (v === 'jour') { E.page = ''; Aide.oublier(); } if (v === 'chants' && E.vue === v && W.sous !== 'guide') W.sous = 'liste'; aller(v); }, stop: () => Metro.arreter(), fermer: () => $('#boite').close(),
   aller: v => { const b = blocsSeance().find(x => x.id === v); if (!b?.vue) return ACTIONS.chrono(v); quitterBut(); if (v === 'theorie') { C.onglet = toutesLecons().some(x => !D.acquis()['lu-' + x.id]) ? 'cours' : 'cahier'; K.mode = 'accueil'; CO.lecon = null; } else if (v === 'oreille') C.onglet = 'oreille'; else if (v === 'style') C.onglet = 'gammes'; else if (W.sous !== 'guide') W.sous = 'liste'; aller(b.vue); },
   chrono: v => { if (E.chrono?.id === v) E.chrono = null; else { Metro.audio(); E.chrono = { id: v, fin: Date.now() + minutes(blocsSeance().find(x => x.id === v)) * 6e4 }; } dessiner(); },
   filtre: v => { E.filtre = v; dessiner(); }, nouveau: () => formChant(), coller: boiteColler, ouvrir: v => { E.demi = 0; E.instr = 'Ut'; boiteChant(v); }, modifier: () => formChant(E.ouvert),
@@ -1026,6 +1030,7 @@ const ACTIONS = {
   semestre: v => { const r = D.reglages(); D.ecrire('reglages', { ...r, semestre: r.semestre + +v }); dessiner(); }, duree: v => { D.ecrire('reglages', { ...D.reglages(), duree: +v }); dessiner(); },
   exporter: async () => { const t = D.exporter(); try { await navigator.clipboard.writeText(t); dire('Copié. Colle-la dans une note à toi.'); } catch { ouvrirBoite(`<h2 style="margin-top:0">Ma sauvegarde</h2><p>Copie tout ce texte dans une note.</p><textarea rows="8" readonly aria-label="Sauvegarde" style="margin:12px 0">${h(t)}</textarea><button class="b" data-a="fermer">Fermer</button>`); } },
   installer: async () => { const i = E.invite; E.invite = null; await i?.prompt(); dessiner(); },
+  majouvrir: () => location.reload(), majchercher: async () => { if (!navigator.onLine || !MAJ.suivi) return dire('Il faut internet pour chercher une mise à jour.'); try { await MAJ.suivi.update(); const n = MAJ.suivi.installing; dire(MAJ.prete || n ? 'Une nouvelle version arrive. Attends quelques secondes.' : 'Tu as la dernière version.'); } catch { dire('La recherche a échoué. Réessaie dans un moment.'); } },
   fichier: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([D.exporter()], { type: 'text/plain' })); a.download = `Piano-learning-sauvegarde-${D.jour()}.txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); dire('Sauvegarde mise dans tes téléchargements'); },
   importer: () => ouvrirBoite(`<form id="fimporter"><h2 style="margin-top:0">Restaurer</h2><p>Colle ta sauvegarde. Rien n'est effacé : la version la plus récente de chaque élément est gardée.</p><label class="champ">Choisir un fichier de sauvegarde<input type="file" id="i-fichier" accept=".txt,.json,text/plain"></label><textarea id="i-texte" rows="6" required aria-label="Sauvegarde à coller" style="margin-top:12px"></textarea><p id="i-err" role="alert" style="color:#B00020;font-weight:650"></p><div class="l" style="margin-top:14px"><button class="b" type="submit">Restaurer</button><button class="b c" type="button" data-a="fermer">Annuler</button></div></form>`)
 };
@@ -1038,7 +1043,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('svg [role=button]')) { e.preventDefault(); ACTIONS[e.target.dataset.a](e.target.dataset.v); } });
 document.addEventListener('input', e => {
-  const t = e.target; if (Chant.saisie(t)) return;
+  const t = e.target; if (Chant.saisie(t) || Aide.saisie(t)) return;
   if (t.id === 'cherche') { E.cherche = t.value; $('#liste').innerHTML = listeChants(); }
   else if (t.id === 'm-bpm') { reglerMetro({ bpm: +t.value }, false); majBpm(); }
   else if (t.type === 'range' && t.dataset.m) { reglerMetro({ [t.dataset.m]: +t.value }, false); $('#v-' + t.dataset.m).textContent = t.value; }
@@ -1046,7 +1051,7 @@ document.addEventListener('input', e => {
   else if (t.closest('#fchant') && !t.closest('#fchant').dataset.v) try { localStorage.setItem('touche-brouillon', JSON.stringify(lireForm())); } catch { /* brouillon non gardé */ }
 });
 document.addEventListener('change', e => {
-  const t = e.target, v = t.dataset.v; if (Chant.change(t) || Pdf.change(t) || Films.change(t) || Trucs.change(t)) return;
+  const t = e.target, v = t.dataset.v; if (Aide.change(t) || Chant.change(t) || Pdf.change(t) || Films.change(t) || Trucs.change(t)) return;
   if (t.dataset.c === 'bloc') { D.noter(v, minutes(blocsSeance().find(b => b.id === v)), t.checked); if (E.chrono?.id === v) E.chrono = null; dessiner(); }
   else if (t.dataset.c === 'su') { const c = D.lire(v); marquer(v, t.checked ? 'Su' : 'En cours', c); dessiner(); if (t.checked) dire('Su. ' + quand(D.lire(v).revoir)); }
   else if (t.dataset.c === 'acquis') { D.cocher(v, t.checked); const o = [...document.querySelectorAll('details')].map(d => d.open); dessiner(); document.querySelectorAll('details').forEach((d, i) => { d.open = o[i]; }); }
@@ -1066,6 +1071,8 @@ document.addEventListener('change', e => {
   else if (t.dataset.m && t.type !== 'range') reglerMetro({ [t.dataset.m]: t.dataset.m === 'son' ? t.value : +t.value });
 });
 const lireForm = () => ({ titre: $('#f-titre').value, lien: $('#f-lien').value, type: $('#f-type').value, ton: $('#f-ton').value, mineur: $('#f-mineur').checked, frequence: +$('#f-freq').value, notes: $('#f-notes').value });
+// À changer à chaque mise en ligne : l'élève peut vérifier qu'il a la dernière version.
+const NUMERO = '1.2, du 27 décembre 2026';
 const DANS_CLAUDE = !!window.claude, installee = () => matchMedia('(display-mode: standalone)').matches || location.protocol === 'file:';
 const SIGNATURE = '<p class="main" style="font-size:22px;text-align:center;margin-top:34px">Créé par Daniel Noufe</p>';
 document.addEventListener('submit', e => {
@@ -1076,7 +1083,7 @@ document.addEventListener('submit', e => {
     if (!D.ecrire(id, { statut: 'À apprendre', cree: D.jour(), ...(D.lire(id) || {}), ...n })) { $('#f-err').textContent = 'Écris un titre.'; $('#f-titre').focus(); return; }
     if (!f.dataset.v) try { localStorage.removeItem('touche-brouillon'); } catch { /* rien à effacer */ }
     E.demi = 0; $('#boite').close(); dessiner(); dire('Enregistré : ' + D.lire(id).titre);
-  } else if (f.id === 'fvideo') { Films.envoyer();
+  } else if (f.id === 'ffiche') Films.envoyerFiche(f.dataset.v); else if (f.id === 'fvideo') { Films.envoyer();
   } else if (f.id === 'fpdf') { Pdf.enregistrer();
   } else if (f.id === 'factivite') {
     const id = f.dataset.v || D.nouvelId('act-'), ok = D.ecrire(id, { ...(D.lire(id) || {}), date: $('#a-date').value, type: $('#a-type').value, min: +$('#a-min').value || 0, chant: $('#a-chant').value, note: $('#a-note').value.trim() });
@@ -1095,7 +1102,13 @@ $('#boite').addEventListener('close', () => { if (history.state?.boite) history.
 D.suivre(quoi => { if (quoi === 'etat') { const s = $('#sauve'); if (s) s.textContent = SAUVE[D.etat]; } else { if (D.reglages().metro && !Metro.etat.joue) Metro.regler(D.reglages().metro); if (!/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName)) dessiner(); } });
 // Installation et mode hors ligne : seulement hors de Claude, sur une adresse web.
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); E.invite = e; if (E.vue === 'parcours') dessiner(); });
-if (!DANS_CLAUDE && location.protocol.startsWith('http') && navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Mises à jour : cherchées à l'ouverture et à chaque retour dans l'appli, au plus toutes les 10 minutes.
+const MAJ = { suivi: null, vu: Date.now(), prete: false };
+if (!DANS_CLAUDE && location.protocol.startsWith('http') && navigator.serviceWorker) {
+  const deja = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').then(r => { MAJ.suivi = r; }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (deja) { MAJ.prete = true; $('#maj').hidden = false; } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - MAJ.vu > 6e5) { MAJ.vu = Date.now(); MAJ.suivi?.update().catch(() => {}); } });
+}
 addEventListener('pagehide', () => { if (LU.cle) Voix.arreter(); Chant.cacher(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { Trucs.cacher(); Chant.cacher(); if (W.sous === 'passages') Jeu.arreter(); Films.cacher(); } }); $('#boite').addEventListener('close', () => Chant.stop());
 D.charger(); if (window.MES_DONNEES) D.importer(JSON.stringify(window.MES_DONNEES)); if (D.reglages().metro) Metro.regler(D.reglages().metro);
 lireAdresse(); dessiner(); D.relier();

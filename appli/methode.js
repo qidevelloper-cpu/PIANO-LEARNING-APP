@@ -18,7 +18,7 @@ const Methode = (() => {
   }
   // Feuille copiée d'un site : accords écrits au-dessus des paroles. Rend « [Sol]paroles ». Un texte déjà entre crochets ne change pas.
   const ACCORD = /^(do|r[eé]|mi|fa|sol|la|si|[A-G])(#|b|♯|♭)?(m|maj|min|dim|aug|sus|add|°|ø|\+|\d|[()#b♯♭])*(\/(do|r[eé]|mi|fa|sol|la|si|[A-G])(#|b|♯|♭)?)?$/i;
-  const SECTION = /^(couplet|refrain|pont|intro|introduction|fin|final|strophe|verset|chorus|verse|bridge|outro|coda|interlude|instrumental|pré-?refrain|pre-?chorus)\b/i;
+  const SECTION = /^(couplet|refrain|pont|intro|introduction|fin|final|strophe|verset|chorus|verse|bridge|outro|coda|interlude|instrumental|partie(?= \d)|pré-?refrain|pre-?chorus)\b/i;
   function crochets(texte) {
     const T = String(texte); if (T.includes('[')) return T;
     const L = T.replace(/\t/g, '    ').split('\n').map(l => l.trimEnd()), estAccords = l => !!l.trim() && l.trim().split(/\s+/).every(m => ACCORD.test(m)), sortie = [];

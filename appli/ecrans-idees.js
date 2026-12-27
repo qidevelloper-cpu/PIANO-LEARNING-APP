@@ -65,7 +65,7 @@ const EcransIdees = o => {
   }
   function fiche(c) {
     const x = tech(), { p, a } = morceau(c); S.i = Math.min(S.i, a.length - 1); const garde = X.technique(c, passage(c).a) === x.id, b = (q, t, st) => `<button data-a="tjouer" data-v="${q}" style="background:${st}">${S.joue === q ? 'Arrêter' : t}</button>`;
-    return `${retour(T.NIVEAUX[x.niveau][0], 'tniveau', x.niveau)}${titre(x.nom)}<p style="font-weight:650">Niveau ${x.niveau + 1}, ${T.NIVEAUX[x.niveau][0]}</p><p style="margin-top:8px">${x.dit}</p>${choixPassage(c)}<div id="t-vue">${vue(c, p, a)}</div>
+    return `${retour(T.NIVEAUX[x.niveau][0], 'tniveau', x.niveau)}${titre(x.nom)}<p style="font-weight:650">Niveau ${x.niveau + 1}, ${T.NIVEAUX[x.niveau][0]}</p><p style="margin-top:8px">${x.dit}</p><button class="b" style="margin-top:10px" data-a="aexpliquer" data-v="t:${x.id}">C’est quoi ? Explique-moi</button>${choixPassage(c)}<div id="t-vue">${vue(c, p, a)}</div>
     <div class="t-trois">${b('G', 'Gauche seule', MG)}${b('D', 'Droite seule', MD)}${b('GD', 'Les deux', '#141216;color:#fff')}</div><div class="deux"><button class="b" data-a="tchant">Écouter dans le chant</button><button class="b ${garde ? 'v' : 'c'}" data-a="tgarder" aria-pressed="${garde}">${garde ? 'Gardé ✓' : 'Garder'}</button></div>
     <p style="font-weight:700;margin-top:14px">Vitesse</p><div style="margin-top:8px">${seg('tvit', [[1, `Lent, ${Math.max(36, Math.round(X.tempo(c) * .6))}`], [0, `Normal, ${X.tempo(c)}`]], S.lent ? 1 : 0, 'Vitesse')}</div>
     <button class="b v large" data-a="tentrainer">M’entraîner sur cette idée</button>`;
