@@ -20,6 +20,7 @@ window.MES_DONNEES = {
    "filage": null,
    "temps": 4,
    "idees": {
+    "te": [],
     "pa": [],
     "g": "",
     "d": "",
@@ -56,6 +57,7 @@ window.MES_DONNEES = {
    "filage": null,
    "temps": 4,
    "idees": {
+    "te": [],
     "pa": [],
     "g": "",
     "d": "",
@@ -120,6 +122,7 @@ window.MES_DONNEES = {
    "filage": null,
    "temps": 4,
    "idees": {
+    "te": [],
     "pa": [],
     "g": "",
     "d": "",

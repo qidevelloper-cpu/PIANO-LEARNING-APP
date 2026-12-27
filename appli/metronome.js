@@ -55,7 +55,7 @@ const Metro = (() => {
     });
   }
 
-  const clic = fort => { audio(); bip(ctx.currentTime, fort ? 2 : 1); };
+  const clic = (fort, t = 0) => { audio(); bip(Math.max(ctx.currentTime, t), fort ? 2 : 1); };
 
   // Place de chaque subdivision dans le temps. Le swing retarde la seconde croche.
   function places() {

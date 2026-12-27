@@ -20,7 +20,7 @@ const Donnees = (() => {
   // Idées gardées pour un chant : accords de passage, arpège de chaque main, phrases de fin de passage.
   function ideesPropres(d) {
     const l = x => (Array.isArray(x) ? x : []).filter(y => estObjet(y) && typeof y.s === 'string' && y.s.length <= 400), arp = (x, ok) => ok.includes(x) ? x : ''; d = estObjet(d) ? d : {};
-    return { pa: l(d.pa).filter(x => /^[^<>&"]{1,14}$/.test(x.a)).slice(0, 80).map(x => ({ s: x.s, i: entier(x.i, 0, 60, 0), a: x.a })), g: arp(d.g, ['calme', 'berceuse']), d: arp(d.d, ['monte', 'brise']), ph: l(d.ph).filter(x => ['monte', 'descend', 'question', 'tourne'].includes(x.f)).slice(0, 40).map(x => ({ s: x.s, f: x.f })) };
+    return { te: l(d.te).filter(x => /^[a-z0-9]{2,20}$/.test(x.k)).slice(0, 40).map(x => ({ s: x.s, k: x.k })), pa: l(d.pa).filter(x => /^[^<>&"]{1,14}$/.test(x.a)).slice(0, 80).map(x => ({ s: x.s, i: entier(x.i, 0, 60, 0), a: x.a })), g: arp(d.g, ['calme', 'berceuse']), d: arp(d.d, ['monte', 'brise']), ph: l(d.ph).filter(x => ['monte', 'descend', 'question', 'tourne'].includes(x.f)).slice(0, 40).map(x => ({ s: x.s, f: x.f })) };
   }
   function propre(id, d) {
     if (!estObjet(d) || !/^[a-z0-9-]{1,60}$/.test(id) || id === '__proto__') return null;
@@ -58,6 +58,7 @@ const Donnees = (() => {
     if (id === 'accjour') { const ok = l => (Array.isArray(l) ? l : []).filter(x => typeof x === 'string' && /^\d{1,2}-[a-zA-Z0-9]{1,6}$/.test(x)).slice(0, 5); return { maj, date: estJour(d.date) ? d.date : '', l: ok(d.l), fait: ok(d.fait) }; }
     if (id === 'culte') return { maj, date: estJour(d.date) ? d.date : '', ids: (Array.isArray(d.ids) ? d.ids : []).filter(x => typeof x === 'string' && /^chant-[a-z0-9]{1,40}$/.test(x)).slice(0, 30) };
     if (id === 'gestes') { const ex = {}; if (estObjet(d.ex)) for (const [k, v] of Object.entries(d.ex)) if (/^[a-z]{1,12}-[dg]$/.test(k) && estObjet(v)) ex[k] = { b: entier(v.b, 0, 200, 0), v: estJour(v.v) ? v.v : '' }; return { maj, ex }; }
+    if (id === 'techniques') { const ex = {}; if (estObjet(d.ex)) for (const [k, v] of Object.entries(d.ex)) if (/^[a-z0-9]{2,20}$/.test(k) && estObjet(v)) ex[k] = { n: entier(v.n, 0, 6, 0), fois: entier(v.fois, 0, 1e5, 0), revoir: estJour(v.revoir) ? v.revoir : '', c: /^chant-[a-z0-9]{1,40}$/.test(v.c) ? v.c : '', s: texte(v.s, 400) }; return { maj, ex }; }
     if (id === 'objectifs') { const ex = {}; if (estObjet(d.ex)) for (const [k, v] of Object.entries(d.ex)) if (/^[a-z0-9-]{1,30}$/.test(k) && estObjet(v)) ex[k] = { n: entier(v.n, 0, 1000, 0), ...(/^[01]{1,10}$/.test(v.d) ? { d: v.d } : {}) }; return { maj, ex }; }
     if (id === 'acquis') { const liste = {}; if (estObjet(d.liste)) for (const [k, v] of Object.entries(d.liste)) if (/^[a-z0-9-]{1,30}$/.test(k) && v) liste[k] = true; return { maj, liste }; }
     if (id.startsWith('video-')) {
@@ -100,6 +101,7 @@ const Donnees = (() => {
 
   const reglages = () => docs.reglages || propre('reglages', {});
   const chants = () => Object.entries(docs).filter(([k, v]) => k.startsWith('chant-') && !v.supprime).map(([id, v]) => ({ id, ...v })).sort((a, b) => a.titre.localeCompare(b.titre, 'fr'));
+  const techniques = () => docs.techniques?.ex || {}, noterTechnique = (k, v) => ecrire('techniques', { ex: { ...techniques(), [k]: v } });
   const videos = () => Object.entries(docs).filter(([k, v]) => k.startsWith('video-') && !v.supprime).map(([id, v]) => ({ id, ...v })).sort((a, b) => a.titre.localeCompare(b.titre, 'fr'));
   const rythmes = () => Object.entries(docs).filter(([k, v]) => k.startsWith('rythme-') && !v.supprime).map(([id, v]) => ({ id, ...v }));
   const nouvelId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -153,7 +155,7 @@ const Donnees = (() => {
     let n = 0; for (const [k, v] of Object.entries(j.docs)) if (fusionner(k, v)) { n++; envoyer(k); }
     garder(); return n;
   }
-  return { TYPES, STATUTS, INTERVALLES, ACTIVITES, activites, minutesDu, cours, jour, plus, ecart, dateDe, lien, propre, charger, relier, ecrire, reglages, chants, videos, rythmes, nouvelId, acquis, cocher, reviser, aRevoir, exos, noterExo, noterPartie, culte, gestes, noterGeste, essais, noterEssai, auJournal, noter, totalMinutes, exporter, importer,
+  return { TYPES, STATUTS, INTERVALLES, ACTIVITES, activites, minutesDu, cours, jour, plus, ecart, dateDe, lien, propre, charger, relier, ecrire, reglages, chants, videos, techniques, noterTechnique, rythmes, nouvelId, acquis, cocher, reviser, aRevoir, exos, noterExo, noterPartie, culte, gestes, noterGeste, essais, noterEssai, auJournal, noter, totalMinutes, exporter, importer,
     lire: id => docs[id], supprimer: id => ecrire(id, { supprime: true }), get etat() { return etat; }, suivre: f => { abonne = f; } };
 })();
 if (typeof module !== 'undefined') module.exports = Donnees;

@@ -50,12 +50,21 @@ const Ecoute = (() => {
       return etat = { etat: bons >= besoinB ? 'juste' : mauvais >= besoinM && complet ? 'faux' : 'attente', manque: r.manque, trop: r.trop, notes };
     };
   }
+  // Pour une idée jouée touche par touche : retient ce qui a déjà été joué. faux : une touche de trop, dite une seule fois tant qu'elle sonne.
+  function progres(attendu, { libre = [], midi = false } = {}) {
+    const vus = new Set(), trop = new Map();
+    return notes => {
+      const ici = new Set(); let faux = null;
+      for (const n of notes) { const p = n.midi % 12; if ((n.f ?? 1) <= .42 && !attendu.includes(p)) continue; ici.add(p); if (attendu.includes(p)) vus.add(p); else if (!libre.includes(p)) { const c = (trop.get(p) || 0) + 1; trop.set(p, c); if (c === (midi ? 1 : 6)) faux = p; } }
+      for (const p of trop.keys()) if (!ici.has(p)) trop.delete(p); return { juste: attendu.every(p => vus.has(p)), manque: attendu.filter(p => !vus.has(p)), faux };
+    };
+  }
   // Fausse note expliquée seulement quand c'est clair : une note en trop, tout près de la note qui manque.
   function erreur(r) { if (r.manque.length !== 1 || r.trop.length !== 1) return null; const d = (r.trop[0] - r.manque[0] + 12) % 12; return [1, 2, 10, 11].includes(d) ? { jouee: r.trop[0], voulue: r.manque[0] } : null; }
 
   /* Sources */
   const etat = { type: '', actif: false, erreur: '', pianos: [], piano: '' };
-  let flux = null, ctx = null, analyseur = null, boucle = null, acces = null, jeton = 0, recevoir = () => {}, prevenir = () => {}; const touches = new Map();
+  let flux = null, ctx = null, analyseur = null, boucle = null, acces = null, jeton = 0, ecouteurs = []; const recevoir = (...a) => ecouteurs.forEach(e => e[0](...a)), prevenir = () => ecouteurs.forEach(e => e[1]()), touches = new Map();
   const REFUS = 'Le micro est refusé. Autorise-le dans les réglages du site, puis réessaie.';
   async function micro() {
     arreter(); const n = ++jeton; Object.assign(etat, { type: 'micro', erreur: '' });
@@ -89,6 +98,6 @@ const Ecoute = (() => {
   function echec(t) { couper(); Object.assign(etat, { actif: false, erreur: t }); prevenir(); return false; }
   function couper() { clearInterval(boucle); boucle = null; flux?.getTracks().forEach(t => { t.onended = null; t.stop(); }); flux = null; ctx?.close().catch(() => {}); ctx = analyseur = null; if (acces) { acces.onstatechange = null; for (const e of acces.inputs.values()) e.onmidimessage = null; } touches.clear(); }
   function arreter() { jeton++; couper(); Object.assign(etat, { type: '', actif: false, erreur: '', pianos: [] }); }
-  return { etat, TAILLE, analyser, comparer, juge, erreur, micro, midi, choisir, arreter, suivre: (r, p) => { recevoir = r; prevenir = p; } };
+  return { etat, TAILLE, analyser, comparer, juge, progres, erreur, micro, midi, choisir, arreter, suivre: (r, p) => { ecouteurs.push([r, p]); } };
 })();
 if (typeof module !== 'undefined') module.exports = Ecoute;

@@ -112,6 +112,12 @@ body[data-vue=chants] main .b.c{background:#fff}
 @media(max-width:359px){.v-choix .seg{grid-auto-flow:row;grid-template-columns:1fr 1fr}}
 .v-choix .seg,#v-zone p+.seg{margin-top:8px}
 .v-barre{display:flex;gap:2px;margin-top:12px}.v-barre i{height:16px;border-radius:4px;min-width:2px}.v-part{padding:12px 0;border-top:1.5px solid var(--clair)}.v-part .l{margin-top:8px;gap:6px}.carte .v-part .b.c{background:var(--clair);padding:0 13px}
+.dg{display:inline-block;margin-left:5px;font-size:14px;font-weight:800;background:var(--noir);color:var(--citron);border-radius:7px;padding:1px 6px;line-height:1.35;vertical-align:middle;text-decoration:none;white-space:nowrap}.puces [aria-pressed=true] .dg{background:var(--citron);color:var(--noir)}.geant .dg,.t-gros .dg,.grand-ac .dg{font-size:.55em;border-radius:11px;padding:2px 11px;margin-left:10px}.suite button .dg{display:block;width:max-content;margin:3px auto 0}.suite-l .dg{display:block;width:max-content;max-width:100%;margin:2px auto;padding:1px 3px;letter-spacing:-.4px}.puces .ici{border-color:var(--noir)}
+.puces [data-a=ipaire]{flex-wrap:wrap;gap:3px;padding:6px 12px;max-width:100%}
+.t-niv{display:block;width:100%;text-align:start;border-radius:18px;padding:13px 15px;margin-top:8px;color:var(--noir);min-height:64px}.t-niv .l{flex-wrap:nowrap}.t-niv .l b{font-size:20px}.t-niv .l span{font-weight:750}
+.t-main{display:flex;align-items:center;gap:9px;margin-top:12px;flex-wrap:wrap}.t-main b{border-radius:10px;padding:4px 11px}.t-main span{font-weight:700}.t-gros{font-size:42px;font-weight:900;line-height:1.05}
+.t-tab{display:grid;gap:5px;margin-top:12px;text-align:center;font-weight:800;font-size:14px}.t-tab span{border-radius:9px;padding:10px 1px;min-height:42px;display:flex;align-items:center;justify-content:center;line-height:1.15;overflow-wrap:anywhere;border:3px solid transparent}.t-tab .t-m{overflow-wrap:normal}.t-tab .ici{border-color:var(--noir)}.t-tab>span:first-child{min-height:0;padding:0}
+.t-trois{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:12px}.t-trois button{min-height:56px;border-radius:16px;font-weight:800;font-size:16px;line-height:1.15;padding:4px}
 .bat{animation:bat .25s}@keyframes bat{from{box-shadow:0 0 0 6px var(--noir)}}
 </style>
 </head>
@@ -142,6 +148,8 @@ body[data-vue=chants] main .b.c{background:#fff}
 <script src="ecoute.js"></script>
 <script src="jeu.js"></script>
 <script src="ecrans-chant.js"></script>
+<script src="techniques.js"></script>
+<script src="ecrans-idees.js"></script>
 <script src="feuille.js"></script>
 <script src="ecrans-pdf.js"></script>
 <script src="video.js"></script>

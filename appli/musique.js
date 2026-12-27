@@ -171,6 +171,17 @@ const Musique = (() => {
     const r = h.reste, dom = /^(7|9|11|13)/.test(r);
     return { pc: h.pc, dom, q: /^(dim|°|o|m7(♭|b)5|ø)/i.test(r) ? 'd' : /^(m(?!aj)|-|min)/.test(r) ? 'm' : 'M' };
   }
+  /* Degré d'un accord dans un ton, en chiffres romains. Petites lettres : accord mineur ou diminué.
+     Hors de la gamme, son rôle : « V7/V » est le V7 du V. de : nom de l'accord visé. */
+  const CHIFFRES = ['I', '♭II', 'II', '♭III', 'III', 'IV', '♯IV', 'V', '♭VI', 'VI', '♭VII', 'VII'], DIATONIQUES = { M: { 0: 'M', 2: 'm', 4: 'm', 5: 'M', 7: 'M', 9: 'm', 11: 'd' }, m: { 0: 'm', 2: 'd', 3: 'M', 5: 'm', 7: 'mM', 8: 'M', 10: 'M', 11: 'd' } };
+  function degreDe(symbole, ton, mineur = false) {
+    const a = lireAccord(symbole), t = ton && hauteur(ton); if (!a || !t) return null; const x = (a.pc - t.pc + 12) % 12, G = DIATONIQUES[mineur ? 'm' : 'M'], suite = hauteur(String(symbole).trim().split('/')[0]).reste, petit = c => c.toLowerCase(), chiffreDe = d => G[d] === 'm' ? petit(CHIFFRES[d]) : G[d] === 'd' ? petit(CHIFFRES[d]) + '°' : CHIFFRES[d];
+    const sept = /^(m7(♭|b)5|ø)/.test(suite) ? 'ø7' : /^(dim7|°7|o7)/.test(suite) ? '°7' : a.q === 'd' ? '°' : /^(aug|\+)/.test(suite) ? '+' : /sus/.test(suite) ? 'sus' : (suite.match(/^m?(maj7|ma7|maj9|7|9|11|13|6)/)?.[1] || '').replace('ma7', 'maj7'), cible = (p, r) => { const v = (x + p) % 12; return G[v] && v !== 0 ? { r: r + '/' + chiffreDe(v), de: ecrireVise((t.pc + v) % 12, t.pc, mineur) + (G[v] === 'm' ? 'm' : G[v] === 'd' ? '°' : '') } : null; };
+    const chezLui = !!G[x]?.includes(a.q) && (!a.dom || x === 7 || mineur && x === 10);
+    if (!chezLui) { const v = a.q === 'M' && !/sus|maj|^6/.test(suite) && !(x === 5 && a.dom) ? cible(5, 'V' + (a.dom ? sept : '')) : a.q === 'd' && !G[x] ? cible(1, 'vii' + sept) : null; if (v) return { ...v, hors: true }; }
+    return { r: (a.q === 'M' ? CHIFFRES[x] : petit(CHIFFRES[x])) + sept, de: '', hors: !G[x]?.includes(a.q) };
+  }
+  const ecrireVise = (pc, ton, mineur) => (enBemols(ton, mineur) ? BEMOLS : DIESES)[pc];
   function tonProbable(symboles) {
     const A = symboles.map(lireAccord).filter(Boolean); if (!A.length) return [];
     return TONS.map(t => {
@@ -226,6 +237,6 @@ const Musique = (() => {
     return { gamme: gamme(ton, 'majeure'), penta: gamme(ton, 'pentaM').slice(0, 5), essais: [{ juste: degre(ton, 6), autre: ecrire((degre(ton, 6).l), degre(ton, 6).pc - 1), ton: gauche }, { juste: degre(ton, 3), autre: ecrire(degre(ton, 3).l, degre(ton, 3).pc + 1), ton: droite }] };
   }
 
-  return { triade, degreDans, tonsPossibles, expliquerTon, verifierTon, TONS, QUALITES, GAMMES, PROGRESSIONS, degre, accord, position, plusProche, gamme, accordsGamme, accompagner, suite, bati, ecrire, tonProbable, transposer, hauteur, enBemols, TRIADES, SEPTIEMES };
+  return { triade, degreDans, degreDe, tonsPossibles, expliquerTon, verifierTon, TONS, QUALITES, GAMMES, PROGRESSIONS, degre, accord, position, plusProche, gamme, accordsGamme, accompagner, suite, bati, ecrire, tonProbable, transposer, hauteur, enBemols, TRIADES, SEPTIEMES };
 })();
 if (typeof module !== 'undefined') module.exports = Musique;

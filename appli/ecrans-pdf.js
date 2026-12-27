@@ -27,7 +27,7 @@ const EcransPdf = o => {
   }
   const semblable = r => { const n = t => t.normalize('NFD').replace(/[^a-z0-9]/gi, '').toLowerCase(); return D.chants().find(c => r.lien && c.lien === r.lien || n(c.titre) === n(r.titre)); };
   const inconnus = notes => [...new Set([...notes.matchAll(/\[([^\]]{1,14})\]/g)].map(m => m[1]).filter(s => !Idees.accord(s)))];
-  const passages = notes => { const l = Methode.decouper(notes); return `<p><b>${l.length} passage${l.length > 1 ? 's' : ''} à apprendre</b></p>${l.map(p => `<div class="lb" style="display:block"><b>${h(p.n)}</b>${p.x > 1 ? ` <span class="petit">${p.x} fois</span>` : ''}<div class="puces">${p.a.map(s => `<span>${h(Idees.propre(s))}</span>`).join('')}</div></div>`).join('')}`; };
+  const passages = (notes, ton, min) => { const l = Methode.decouper(notes); return `<p><b>${l.length} passage${l.length > 1 ? 's' : ''} à apprendre</b></p>${l.map(p => `<div class="lb" style="display:block"><b>${h(p.n)}</b>${p.x > 1 ? ` <span class="petit">${p.x} fois</span>` : ''}<div class="puces">${p.a.map(s => `<span>${h(Idees.propre(s))}${o.degre(s, ton, min)}</span>`).join('')}</div></div>`).join('')}`; };
   function montrer() {
     const r = Z.file[Z.i], n = Z.file.length, rang = n > 1 ? `<p class="petit">PDF ${Z.i + 1} sur ${n}</p>` : ''; if (!r) return finir();
     if (r.erreur) return ouvrirBoite(`<h2 style="margin-top:0">PDF non lu</h2>${rang}<p style="overflow-wrap:anywhere"><b>${h(r.nom)}</b></p><p role="alert" style="margin-top:8px">${h(r.erreur)}</p><div class="l" style="margin-top:16px">${Z.i + 1 < n ? '<button class="b" data-a="pdfpasser">PDF suivant</button>' : '<button class="b" data-a="pdfchoisir">Choisir un autre PDF</button>'}<button class="b c" data-a="nouveau">Écrire à la main</button></div>`);
@@ -36,7 +36,7 @@ const EcransPdf = o => {
     <label class="champ">Titre<input id="p-titre" required maxlength="120" value="${h(r.titre)}"></label><label class="champ">Ton<select id="p-ton">${options(tons, r.ton)}</select></label><label class="choix" style="margin-top:8px"><input type="checkbox" id="p-mineur"${r.mineur ? ' checked' : ''}>Ton mineur</label>
     ${deja ? `<label class="champ">« ${h(deja.titre)} » est déjà dans ta liste<select id="p-deja">${options([[deja.id, 'Remplacer l’ancien'], ['', 'Garder les deux']], deja.id)}</select></label>` : ''}
     ${mal.length ? `<p class="retenir" role="alert">Accords à corriger : ${h(mal.join(', '))}. Change-les dans la feuille.</p>` : ''}
-    <div id="p-vue" style="margin-top:14px">${passages(r.notes)}</div>
+    <div id="p-vue" style="margin-top:14px">${passages(r.notes, r.ton, r.mineur)}</div>
     <details style="--c:var(--clair)"><summary>Corriger la feuille</summary><div><textarea id="p-notes" rows="12" maxlength="8000" aria-label="Paroles et accords">${h(r.notes)}</textarea><p class="aide">Les accords sont entre crochets, juste avant la syllabe.</p></div></details>
     <p id="p-err" role="alert" style="color:#B00020;font-weight:650"></p><button class="b v large" type="submit">Enregistrer le chant</button><div class="l" style="margin-top:10px"><button class="b c" type="button" data-a="${Z.i + 1 < n ? 'pdfpasser">Passer' : 'fermer">Annuler'}</button></div></form>`); $('#boite').scrollTop = 0;
   }
@@ -52,5 +52,5 @@ const EcransPdf = o => {
   const suivant = () => { Z.i++; montrer(); };
   function finir() { const l = Z.faits; Object.assign(Z, { file: [], i: 0, faits: [] }); $('#boite').close(); dessiner(); if (l.length === 1) o.ouvrir(l[0]); if (l.length) dire(l.length > 1 ? `${l.length} chants enregistrés` : 'Enregistré : ' + D.lire(l[0]).titre); }
   const choix = () => { const i = document.createElement('input'); i.type = 'file'; i.id = 'f-pdf'; i.accept = 'application/pdf,.pdf'; i.multiple = true; i.hidden = true; i.onchange = () => { i.remove(); choisir(i.files); }; $('#f-pdf')?.remove(); document.body.append(i); i.click(); };
-  return { actions: { pdfchoisir: choix, pdfpasser: suivant }, enregistrer, change: t => { if (t.id !== 'p-notes') return false; $('#p-vue').innerHTML = passages(Methode.crochets(t.value)); return true; } };
+  return { actions: { pdfchoisir: choix, pdfpasser: suivant }, enregistrer, change: t => { if (!['p-notes', 'p-ton', 'p-mineur'].includes(t.id)) return false; $('#p-vue').innerHTML = passages(Methode.crochets($('#p-notes').value), $('#p-ton').value, $('#p-mineur').checked); return true; } };
 };
