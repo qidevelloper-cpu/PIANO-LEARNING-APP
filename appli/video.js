@@ -22,6 +22,11 @@ const Video = (() => {
   function couper(l, t) { t = rond(t); const i = l.findIndex(p => t - p.a >= COURT && p.b - t >= COURT); if (i < 0 || l.length >= MAX) return null; const p = l[i]; return renumeroter([...l.slice(0, i), { ...neuve(p.n, p.a, t), e: 0 }, neuve('Partie 0', t, p.b), ...l.slice(i + 1)]); }
   function joindre(l, i) { if (i < 1 || !l[i]) return l; const p = l[i - 1]; return renumeroter([...l.slice(0, i - 1), { ...neuve(p.n, p.a, l[i].b), e: Math.min(p.e, l[i].e) }, ...l.slice(i + 1)]); }
   function decaler(l, i, d) { const p = l[i], q = l[i - 1]; if (!q) return l; const a = rond(Math.min(p.b - COURT, Math.max(q.a + COURT, p.a + d))); return l.map((x, k) => k === i ? { ...x, a } : k === i - 1 ? { ...x, b: a } : x); }
+  // Allonge ou raccourcit une partie. cote : 'a' début, 'b' fin. La partie voisine suit, sans trou.
+  function regler(l, i, cote, d, duree) {
+    if (cote === 'b' && l[i + 1]) return decaler(l, i + 1, d); if (cote === 'a' && i) return decaler(l, i, d);
+    return l.map((p, k) => k !== i ? p : cote === 'a' ? { ...p, a: rond(Math.min(p.b - COURT, Math.max(0, p.a + d))) } : { ...p, b: rond(Math.min(duree, Math.max(p.a + COURT, p.b + d))) });
+  }
   // Coupe au milieu de chaque silence assez long. son : échantillons mono entre -1 et 1.
   function silences(son, freq, mini = 6) {
     const pas = Math.round(freq * .05), v = []; for (let i = 0; i + pas <= son.length; i += pas) { let s = 0; for (let k = i; k < i + pas; k++) s += son[k] * son[k]; v.push(Math.sqrt(s / pas)); }
@@ -34,6 +39,6 @@ const Video = (() => {
   const DELAIS = [1, 1, 3, 7, 21];
   // « Bien » ne fait monter la jauge qu'une fois par rendez-vous : la mémoire a besoin de jours.
   function noter(p, avis, auj, plus) { const due = !p.revoir || p.revoir <= auj; if (avis === 'bien' && !due) return { ...p, fois: p.fois + 1 }; const e = avis === 'bien' ? Math.min(ETAPES, p.e + 1) : avis === 'oublie' ? Math.max(0, p.e - 1) : p.e; return { ...p, e, fois: p.fois + 1, revoir: plus(auj, avis === 'bien' ? DELAIS[e] : 1) }; }
-  return { ETAPES, idYoutube, horloge, bornes, egales, chapitres, couper, joindre, decaler, silences, part, prochaine, noter };
+  return { ETAPES, idYoutube, horloge, bornes, egales, chapitres, couper, joindre, decaler, regler, silences, part, prochaine, noter };
 })();
 if (typeof module !== 'undefined') module.exports = Video;

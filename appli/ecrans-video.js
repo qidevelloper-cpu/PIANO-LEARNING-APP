@@ -1,7 +1,7 @@
 // Écrans d'une vidéo : ajouter, découper, travailler une partie en boucle. La découpe est dans video.js.
 const EcransVideo = o => {
-  const { D, E, W, h, $, seg, jauge, options, dessiner, dire, aller, ouvrirBoite, silence, eveil } = o, V = Video, TOURS = 5, LOURD = 500e6;
-  const S = { mode: 'parties', i: 0, vitesse: 1, tours: 0, choix: 'egal', pas: 20, lecteur: null, joue: false, fini: false, erreur: '', ou: '', h: 0 };
+  const { D, E, W, h, $, seg, jauge, options, dessiner, dire, aller, ouvrirBoite, silence, eveil } = o, V = Video, TOURS = 5, LOURD = 500e6, COULEURS = ['var(--citron)', '#8FD3FF', 'var(--orange)', 'var(--rose)', 'var(--violet)'];
+  const S = { mode: 'parties', i: 0, vitesse: 1, tours: 0, choix: 'egal', pas: 20, saute: 2, pour: '', lecteur: null, joue: false, fini: false, erreur: '', ou: '', h: 0 };
   const film = () => { const v = D.lire(E.ouvert); return v && !v.supprime && E.ouvert.startsWith('video-') ? v : null; };
   const ecrire = n => D.ecrire(E.ouvert, { ...film(), ...n }), partie = () => film()?.parties[S.i];
 
@@ -52,7 +52,10 @@ const EcransVideo = o => {
   }
 
   /* Vues */
-  const barre = (l, k) => `<div class="v-barre" aria-hidden="true">${l.map((p, i) => `<i style="flex:${p.b - p.a};background:${i === k ? 'var(--noir)' : p.e >= V.ETAPES ? 'var(--citron)' : p.e ? 'var(--orange)' : '#D5D1DD'}"></i>`).join('')}</div>`;
+  // Chaque partie garde sa couleur : dans la barre, dans la liste et sur l'écran de travail.
+  const couleur = i => COULEURS[i % COULEURS.length];
+  const barre = (l, k = -1, tout = l.reduce((s, p) => s + p.b - p.a, 0)) => `<div class="v-barre${k >= 0 ? ' une' : ''}" aria-hidden="true">${l.map((p, i) => `<i${i === k ? ' class="ici"' : ''} style="flex:${p.b - p.a};background:${couleur(i)}">${(p.b - p.a) / tout > .06 ? i + 1 : ''}</i>`).join('')}</div>`;
+  const teindre = () => document.body.style.setProperty('--fond', couleur(S.i));
   const quandRevoir = p => p.revoir ? o.quand(p.revoir) : 'pas commencée';
   function liste() {
     const l = D.videos(); return l.length ? `<h2>Mes vidéos</h2>${l.map(v => { const n = v.parties.filter(p => p.revoir && p.revoir <= D.jour()).length; return `<button class="act" data-a="vouvrir" data-v="${v.id}"><span><b style="overflow-wrap:anywhere">${h(v.titre)}</b></span><span class="petit">${v.parties.length ? `${v.parties.length} partie${v.parties.length > 1 ? 's' : ''}, ${V.part(v.parties)} % maîtrisé${n ? `, ${n} à revoir` : ''}` : 'À découper'}</span></button>`; }).join('')}` : '';
@@ -63,12 +66,22 @@ const EcransVideo = o => {
   }
   const haut = v => `<h1 style="font-size:29px;margin-top:16px;overflow-wrap:anywhere">${h(S.mode === 'couper' ? 'Découper la vidéo' : S.mode === 'travail' ? v.parties[S.i].n : v.titre)}</h1>${S.mode === 'travail' ? `<p>Partie ${S.i + 1} sur ${v.parties.length}</p>` : ''}`;
   const zone = v => ({ parties: vueParties, couper: vueCouper, travail: vueTravailPartie })[S.mode](v);
+  // Une partie : toute la carte ouvre le travail.
+  const rangs = (v, film = '') => v.parties.map((p, i) => `<button class="v-carte" style="background:${couleur(i)}" data-a="vtravail" data-v="${i}${film}"><b class="v-num">${i + 1}</b><span><b>${h(p.n)}</b><small>${V.horloge(p.a)} à ${V.horloge(p.b)}, ${quandRevoir(p)}</small><i class="v-prog" role="img" aria-label="${p.e} étape${p.e > 1 ? 's' : ''} sur ${V.ETAPES}"><i style="width:${p.e * 100 / V.ETAPES}%"></i></i></span><span class="v-joue" aria-hidden="true">▶</span></button>`).join('');
+  /* Les vidéos d'un chant, ouvertes depuis ce chant */
+  function vueDuChant() {
+    const c = D.lire(E.ouvert); if (!c || c.supprime) { W.sous = 'liste'; return o.liste(); }
+    const l = D.videos().filter(v => v.chant === E.ouvert), autres = D.videos().filter(v => !v.chant), yt = V.idYoutube(c.lien || ''), neuve = yt && !D.videos().some(v => v.yt === yt && v.chant === E.ouvert);
+    return `${o.tete(c)}${l.map(v => { const k = V.prochaine(v.parties, D.jour()); return `<div class="carte" style="margin-top:14px"><h2 style="margin:0;font-size:22px;overflow-wrap:anywhere">${h(v.titre)}</h2>${v.parties.length ? `<p>${v.parties.length} partie${v.parties.length > 1 ? 's' : ''}, ${V.part(v.parties)} % maîtrisé</p>${barre(v.parties)}${k >= 0 ? `<button class="b large" data-a="vtravail" data-v="${k}@${v.id}">Continuer : ${h(v.parties[k].n)}</button>` : ''}` : '<p>Pas encore découpée.</p>'}<button class="b c" style="margin-top:8px" data-a="vouvrir" data-v="${v.id}">Régler cette vidéo</button></div>${rangs(v, '@' + v.id)}`; }).join('')}
+    ${neuve ? `<button class="b large" style="background:var(--rose);color:var(--noir)" data-a="vduchant" data-v="${E.ouvert}">Découper la vidéo de ce chant</button>` : ''}
+    <div class="carte" style="margin-top:14px"><h3>${l.length ? 'Une autre vidéo pour ce chant ?' : 'Ajoute une vidéo à ce chant'}</h3><p>Tu l’apprends par petites parties, ici même.</p><button class="b v large" data-a="vajout" data-v="${E.ouvert}">Ajouter une vidéo</button>${autres.length ? `<label class="champ">Ou prends une vidéo déjà ajoutée<select id="v-lier">${options([['', 'Choisir'], ...autres.map(v => [v.id, v.titre])], '')}</select></label>` : ''}</div>`;
+  }
   function vueParties(v) {
     const k = V.prochaine(v.parties, D.jour()), chants = D.chants();
-    return `<p><b>${V.part(v.parties)} %</b> de la vidéo est maîtrisé.</p>${barre(v.parties, k)}${k >= 0 ? `<button class="b large" data-a="vtravail" data-v="${k}">${v.parties.some(p => p.fois) ? 'Continuer' : 'Commencer'} : ${h(v.parties[k].n)}</button>` : '<p class="retenir">Rien à revoir aujourd’hui. Reviens demain.</p>'}
-    <div class="carte" style="margin-top:14px">${v.parties.map((p, i) => `<div class="lb"><span style="flex:1;min-width:0"><b style="overflow-wrap:anywhere">${h(p.n)}</b><br><span class="petit">${V.horloge(p.a)} à ${V.horloge(p.b)}, ${quandRevoir(p)}</span><span style="display:flex;margin-top:6px;--j:${p.e >= V.ETAPES ? 'var(--citron)' : 'var(--orange)'}">${jauge(p.e * 100 / V.ETAPES, p.n)}</span></span><button class="b c" data-a="vtravail" data-v="${i}" aria-label="${p.e >= V.ETAPES ? 'Revoir' : 'Travailler'} : ${h(p.n)}">${p.e >= V.ETAPES ? 'Revoir' : 'Travailler'}</button></div>`).join('')}</div>
+    return `<p><b>${V.part(v.parties)} %</b> de la vidéo est maîtrisé.</p>${barre(v.parties)}${k >= 0 ? `<button class="b large" data-a="vtravail" data-v="${k}">${v.parties.some(p => p.fois) ? 'Continuer' : 'Commencer'} : ${h(v.parties[k].n)}</button>` : '<p class="retenir">Rien à revoir aujourd’hui. Reviens demain.</p>'}
+    ${rangs(v)}
     <div class="carte"><label class="champ" style="margin-top:0">Titre<input id="v-titre" maxlength="120" value="${h(v.titre)}"></label>${chants.length ? `<label class="champ">Chant de cette vidéo<select id="v-chant">${options([['', 'Aucun'], ...chants.map(c => [c.id, c.titre])], v.chant)}</select></label><p class="aide">Choisis un chant avec ses accords : l’appli pourra t’écouter jouer.</p>` : ''}</div>
-    <div class="l" style="margin-top:14px"><button class="b" data-a="vcouper">Modifier le découpage</button><button class="b c" data-a="vsupprimer">Supprimer</button></div>`;
+    ${v.chant && chants.some(c => c.id === v.chant) ? `<button class="b v large" data-a="vchant" data-v="${v.chant}">Ouvrir le chant</button>` : ''}<div class="l" style="margin-top:14px"><button class="b" data-a="vcouper">Modifier le découpage</button><button class="b c" data-a="vsupprimer">Supprimer</button></div>`;
   }
   function vueCouper(v) {
     const l = v.parties, pret = !!S.lecteur && v.duree > 0; if (!pret && !l.length) return S.erreur ? '' : '<p style="margin-top:12px">Si la vidéo attend, lance-la une seconde : l’appli lira sa durée.</p>';
@@ -78,29 +91,32 @@ const EcransVideo = o => {
       silence: () => `<p style="margin-top:12px">L’appli écoute le son et coupe aux silences. Cela marche mieux quand le professeur fait des pauses.</p><button class="b large" data-a="vsilence"${S.cherche ? ' disabled' : ''}>${S.cherche ? 'Je cherche les silences…' : 'Couper aux silences'}</button>` };
     if (S.choix === 'silence' && v.yt) S.choix = 'egal';
     return `<p style="margin-top:14px;font-weight:700">Comment couper ?</p><div class="v-choix">${seg('vchoix', [['egal', 'Égal'], ['main', 'Moi-même'], ['chapitres', 'Chapitres'], ...(v.yt ? [] : [['silence', 'Silences']])], S.choix, 'Comment couper')}</div>${corps[S.choix]()}
-    ${barre(l, -1)}<div class="carte" style="margin-top:12px"><h2 style="margin:0;font-size:22px">${l.length} partie${l.length > 1 ? 's' : ''}</h2>${l.map((p, i) => `<div class="v-part"><label class="champ" style="margin:0">Partie ${i + 1}, ${V.horloge(p.a)} à ${V.horloge(p.b)}<input data-c="vnom" data-v="${i}" id="v-n${i}" maxlength="60" value="${h(p.n)}"></label><div class="l"><button class="b c" data-a="vvoir" data-v="${i}">Voir</button>${i ? `<button class="b c" data-a="vmoins" data-v="${i}" aria-label="Commencer 1 seconde plus tôt : ${h(p.n)}">− 1 s</button><button class="b c" data-a="vplus" data-v="${i}" aria-label="Commencer 1 seconde plus tard : ${h(p.n)}">+ 1 s</button><button class="b c" data-a="vjoindre" data-v="${i}">Joindre à la ${i}</button>` : ''}</div></div>`).join('')}</div><button class="b v large" data-a="vparties">C’est bon, apprendre</button>`;
+    ${barre(l)}<div class="carte" style="margin-top:12px"><h2 style="margin:0;font-size:22px">${l.length} partie${l.length > 1 ? 's' : ''}</h2>${l.map((p, i) => `<div class="v-part" style="border-left:12px solid ${couleur(i)};padding-left:12px"><label class="champ" style="margin:0">Partie ${i + 1}, ${V.horloge(p.a)} à ${V.horloge(p.b)}<input data-c="vnom" data-v="${i}" id="v-n${i}" maxlength="60" value="${h(p.n)}"></label><div class="l"><button class="b c" data-a="vvoir" data-v="${i}">Voir</button>${i ? `<button class="b c" data-a="vmoins" data-v="${i}" aria-label="Commencer 1 seconde plus tôt : ${h(p.n)}">− 1 s</button><button class="b c" data-a="vplus" data-v="${i}" aria-label="Commencer 1 seconde plus tard : ${h(p.n)}">+ 1 s</button><button class="b c" data-a="vjoindre" data-v="${i}">Joindre à la ${i}</button>` : ''}</div></div>`).join('')}</div><button class="b v large" data-a="vparties">C’est bon, apprendre</button>`;
   }
   function vueTravailPartie(v) {
     const p = v.parties[S.i], n = v.parties.length;
-    return `<div class="l e" style="margin-top:12px;gap:8px;flex-wrap:nowrap"><b>${V.horloge(p.a)}</b><div class="jg" style="--j:var(--rose)"><i id="v-av" style="width:0;transition:none"></i></div><b>${V.horloge(p.b)}</b></div>
+    const cote = (k, nom) => `<div class="v-regle"><p>${nom}<br><b>${V.horloge(p[k])}</b></p><button data-a="vregler" data-v="${k}-" aria-label="${nom} ${S.saute} s plus tôt">−</button><button data-a="vregler" data-v="${k}+" aria-label="${nom} ${S.saute} s plus tard">+</button></div>`;
+    return `${barre(v.parties, S.i)}<div class="l e" style="margin-top:12px;gap:8px;flex-wrap:nowrap"><b>${V.horloge(p.a)}</b><div class="jg" style="--j:var(--noir)"><i id="v-av" style="width:0;transition:none"></i></div><b>${V.horloge(p.b)}</b></div>
     <button class="b large" data-a="vjouer"${S.lecteur ? '' : ' disabled'}>${S.joue ? 'Pause' : S.fini ? 'Encore 5 fois' : 'Jouer en boucle'}</button><p role="status" style="font-weight:700;margin-top:10px">${S.fini ? 'Vu 5 fois. À toi, au piano.' : `La partie recommence toute seule : ${Math.min(TOURS, S.tours + 1)} fois sur ${TOURS}`}</p>
+    <div class="carte" style="margin-top:12px"><h3>Mal découpé ? Corrige ici</h3>${cote('a', 'Début')}${cote('b', 'Fin')}${seg('vsaute', [[1, '1 s'], [2, '2 s'], [5, '5 s']], S.saute, 'Secondes à chaque touche')}<p class="petit" style="margin-top:8px">${n > 1 ? 'Les parties voisines suivent toutes seules.' : 'Tu peux aussi raccourcir la vidéo.'}</p></div>
     <p style="font-weight:700;margin-top:14px">Vitesse de la vidéo</p>${seg('vvit', [[.5, '0,5×'], [.75, '0,75×'], [1, '1×']], S.vitesse, 'Vitesse de la vidéo')}
     <p style="font-weight:700;margin-top:16px">Tu l’as jouée au piano ?</p><div class="seg"><button data-a="vavis" data-v="oublie" style="background:var(--rose)">Pas encore</button><button data-a="vavis" data-v="difficile" style="background:var(--orange)">Difficile</button><button data-a="vavis" data-v="bien" style="background:var(--citron)">Bien</button></div><p class="aide doux">4 fois « Bien », à des jours différents, et la partie est solide.</p>
     ${v.chant && /\[[^\]]+\]/.test(D.lire(v.chant)?.notes || '') ? `<button class="b v large" data-a="vecoute" data-v="${v.chant}">M’écouter jouer ce chant</button>` : ''}
     <div class="deux">${S.i ? `<button class="b c" data-a="vtravail" data-v="${S.i - 1}">Partie d’avant</button>` : ''}${S.i + 1 < n ? `<button class="b c" data-a="vtravail" data-v="${S.i + 1}">Partie suivante</button>` : ''}</div>`;
   }
   // Redessine tout sauf la vidéo, qui continue de jouer.
-  function maj() { const v = film(), z = $('#v-zone'); if (!v || !z || W.sous !== 'video') return; const f = document.activeElement, c = f?.id ? '#' + CSS.escape(f.id) : f?.dataset?.a ? `[data-a="${f.dataset.a}"][data-v="${CSS.escape(f.dataset.v || '')}"]` : '', saisie = $('#v-chap')?.value; $('#v-haut').innerHTML = haut(v); z.innerHTML = zone(v); if (saisie && $('#v-chap')) $('#v-chap').value = saisie; if (c && f !== document.activeElement) z.querySelector(c)?.focus({ preventScroll: true }); }
-  function apres() { if (E.vue !== 'chants' || W.sous !== 'video' || S.mode === 'parties') { if (S.ou) fermer(); return; } if (!$('#v-ecran')?.firstChild) monter(); }
+  function maj() { const v = film(), z = $('#v-zone'); if (!v || !z || W.sous !== 'video') return; if (S.mode === 'travail') teindre(); const f = document.activeElement, c = f?.id ? '#' + CSS.escape(f.id) : f?.dataset?.a ? `[data-a="${f.dataset.a}"][data-v="${CSS.escape(f.dataset.v || '')}"]` : '', saisie = $('#v-chap')?.value; $('#v-haut').innerHTML = haut(v); z.innerHTML = zone(v); if (saisie && $('#v-chap')) $('#v-chap').value = saisie; if (c && f !== document.activeElement) z.querySelector(c)?.focus({ preventScroll: true }); }
+  function apres() { if (E.vue === 'chants' && W.sous === 'video' && S.mode === 'travail') teindre(); else document.body.style.removeProperty('--fond'); if (E.vue !== 'chants' || W.sous !== 'video' || S.mode === 'parties') { if (S.ou) fermer(); return; } if (!$('#v-ecran')?.firstChild) monter(); }
 
   /* Ajout */
-  function boiteAjout() {
+  function boiteAjout(chant) {
+    S.pour = chant || '';
     ouvrirBoite(`<form id="fvideo"><h2 style="margin-top:0">Ajouter une vidéo</h2><p>L’appli la découpe en petites parties. Tu les apprends une par une.</p><div class="carte" style="background:var(--rose);margin-top:14px"><h3>Un lien YouTube</h3><label class="champ">Colle le lien<input id="v-lien" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" maxlength="500"></label><p id="v-err" role="alert" style="font-weight:700"></p><button class="b large" type="submit">Ouvrir la vidéo</button><p class="petit" style="margin-top:8px">Il faut internet pour la regarder.</p></div>
     <div class="carte" style="background:#8FD3FF"><h3>Une vidéo du téléphone</h3><p>Elle reste sur ton téléphone et marche sans internet.</p><button class="b large" type="button" data-a="vfichier">Choisir une vidéo</button></div><button class="b c" type="button" style="margin-top:12px" data-a="fermer">Annuler</button></form>`);
   }
   function creer(n) { const id = D.nouvelId('video-'); D.ecrire(id, { cree: D.jour(), ...n }); return id; }
   function ouvrir(id, mode) { const v = D.lire(id); fermer(); E.ouvert = id; Object.assign(S, { mode: mode || (v.parties.length ? 'parties' : 'couper'), i: 0 }); W.sous = 'video'; $('#boite').close(); aller('chants'); }
-  function parLien(lien, chant = null) { const yt = V.idYoutube(lien); if (!yt) return false; const deja = D.videos().find(v => v.yt === yt); ouvrir(deja ? deja.id : creer({ titre: chant ? chant.titre : 'Ma vidéo', yt, chant: chant?.id || '' })); return true; }
+  function parLien(lien, chant = null) { const yt = V.idYoutube(lien); if (!yt) return false; const deja = D.videos().find(v => v.yt === yt); if (deja && chant && !deja.chant) D.ecrire(deja.id, { ...deja, chant: chant.id }); ouvrir(deja ? deja.id : creer({ titre: chant ? chant.titre : 'Ma vidéo', yt, chant: chant?.id || '' })); return true; }
   const choisirFichier = suite => { $('#f-video')?.remove(); const i = document.createElement('input'); Object.assign(i, { type: 'file', id: 'f-video', accept: 'video/*,audio/*', hidden: true }); i.onchange = () => { i.remove(); if (i.files[0]) suite(i.files[0]); }; document.body.append(i); i.click(); };
   const enregistrer = async (id, f) => { if (!await garder(id, f)) dire('Vidéo trop lourde pour être gardée. Choisis-la encore à la prochaine ouverture.'); };
   async function couperSilences() {
@@ -111,8 +127,12 @@ const EcransVideo = o => {
   function changerParties(l) { const avant = film().parties, id = E.ouvert; ecrire({ parties: l }); maj(); dire(`${l.length} partie${l.length > 1 ? 's' : ''}`, () => { D.ecrire(id, { ...D.lire(id), parties: avant }); maj(); }); }
   const mode = (m, i = S.i) => { const garde = S.lecteur && S.mode !== 'parties' && m === S.mode; Object.assign(S, { mode: m, i, tours: 0, fini: false }); if (garde) { S.lecteur.pause(); S.lecteur.aller(partie()?.a || 0); maj(); scrollTo(0, 0); } else { fermer(); dessiner(true); } };
   const actions = {
-    vajout: boiteAjout, vfichier: () => choisirFichier(async f => { const id = creer({ titre: f.name.replace(/\.\w{2,4}$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 120) || 'Ma vidéo', yt: '' }); await enregistrer(id, f); ouvrir(id); }), vretrouver: () => choisirFichier(async f => { await enregistrer(E.ouvert, f); monter(); }), vreessayer: () => monter(),
-    vouvrir: v => ouvrir(v), vduchant: v => parLien(D.lire(v).lien, { id: v, ...D.lire(v) }), vliste: () => { W.sous = 'liste'; dessiner(true); }, vparties: () => { if (!film().parties.length) { W.sous = 'liste'; return dessiner(true); } mode('parties'); }, vcouper: () => mode('couper'), vtravail: v => mode('travail', +v),
+    vajout: boiteAjout, vfichier: () => choisirFichier(async f => { const id = creer({ titre: f.name.replace(/\.\w{2,4}$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 120) || 'Ma vidéo', yt: '', chant: S.pour }); await enregistrer(id, f); ouvrir(id); }), vretrouver: () => choisirFichier(async f => { await enregistrer(E.ouvert, f); monter(); }), vreessayer: () => monter(),
+    vouvrir: v => ouvrir(v), vduchant: v => parLien(D.lire(v).lien, { id: v, ...D.lire(v) }), vliste: () => { W.sous = 'liste'; dessiner(true); }, vparties: () => { if (!film().parties.length) { W.sous = 'liste'; return dessiner(true); } mode('parties'); }, vcouper: () => mode('couper'), // v : numéro de la partie, suivi de « @ » et de la vidéo quand on vient d'un chant.
+    vtravail: v => { const [i, id] = v.split('@'); if (id) { fermer(); E.ouvert = id; W.sous = 'video'; S.mode = 'parties'; } mode('travail', +i); }, vchant: v => { fermer(); E.ouvert = v; W.sous = 'films'; dessiner(true); },
+    vsaute: v => { S.saute = +v; maj(); },
+    // Après une correction, on entend tout de suite le bord changé.
+    vregler: v => { const f = film(), k = v[0], l = V.regler(f.parties, S.i, k, (v[1] === '+' ? 1 : -1) * S.saute, f.duree), p = l[S.i]; if (p[k] === f.parties[S.i][k]) return dire('Impossible d’aller plus loin : une partie garde au moins 2 secondes.'); ecrire({ parties: l }); if (S.lecteur) { S.saut = performance.now() + 700; S.lecteur.aller(k === 'a' ? p.a : Math.max(p.a, p.b - 3)); } maj(); },
     vsupprimer: () => { const id = E.ouvert, v = film(); D.supprimer(id); W.sous = 'liste'; dessiner(true); const t = setTimeout(() => oublier(id), 15000); dire('Supprimé : ' + v.titre, () => { clearTimeout(t); D.ecrire(id, v); dessiner(); }); },
     vchoix: v => { S.choix = v; maj(); }, vegal: () => changerParties(V.egales(film().duree, S.pas)), vsilence: couperSilences,
     vchap: () => { const v = film(), l = V.chapitres($('#v-chap').value).filter(x => x.a < v.duree - 2); if (!l.length) return dire('Aucune ligne avec des minutes, comme « 0:32 Couplet ».'); changerParties(V.bornes(l.map(x => x.a), v.duree, l.filter(x => x.n), v.parties)); },
@@ -123,10 +143,10 @@ const EcransVideo = o => {
     vecoute: v => { fermer(); E.ouvert = v; o.ecouter(); }
   };
   function change(t) {
-    if (t.id === 'v-titre') { if (t.value.trim()) ecrire({ titre: t.value.trim() }); maj(); } else if (t.id === 'v-chant') { ecrire({ chant: t.value }); maj(); } else if (t.id === 'v-pas') S.pas = +t.value; else if (t.dataset.c === 'vnom') { const i = +t.dataset.v; if (t.value.trim()) ecrire({ parties: film().parties.map((p, k) => k === i ? { ...p, n: t.value.trim() } : p) }); } else return false; return true;
+    if (t.id === 'v-lier') { if (t.value) D.ecrire(t.value, { ...D.lire(t.value), chant: E.ouvert }); dessiner(); } else if (t.id === 'v-titre') { if (t.value.trim()) ecrire({ titre: t.value.trim() }); maj(); } else if (t.id === 'v-chant') { ecrire({ chant: t.value }); maj(); } else if (t.id === 'v-pas') S.pas = +t.value; else if (t.dataset.c === 'vnom') { const i = +t.dataset.v; if (t.value.trim()) ecrire({ parties: film().parties.map((p, k) => k === i ? { ...p, n: t.value.trim() } : p) }); } else return false; return true;
   }
   // Suite de l'adresse : le bouton Retour du téléphone revient aux parties.
   const suite = () => S.mode === 'parties' ? '' : S.mode === 'couper' ? '/couper' : '/' + (S.i + 1);
   function lireSuite(x) { S.mode = x === 'couper' ? 'couper' : /^\d{1,2}$/.test(x || '') ? 'travail' : 'parties'; if (S.mode === 'travail') S.i = Math.max(0, +x - 1); Object.assign(S, { tours: 0, fini: false }); }
-  return { vue, liste, actions, change, apres, suite, lireSuite, parLien, estVideo: s => !!V.idYoutube(s || ''), envoyer: () => { if (!parLien($('#v-lien').value)) { $('#v-err').textContent = 'Ce n’est pas un lien de vidéo YouTube.'; $('#v-lien').focus(); } }, cacher: () => { if (S.joue) S.lecteur?.pause(); } };
+  return { vue, vueDuChant, du: id => D.videos().filter(v => v.chant === id), liste, actions, change, apres, suite, lireSuite, parLien, estVideo: s => !!V.idYoutube(s || ''), envoyer: () => { const c = S.pour && D.lire(S.pour); if (!parLien($('#v-lien').value, c && !c.supprime ? { id: S.pour, titre: 'Ma vidéo' } : null)) { $('#v-err').textContent = 'Ce n’est pas un lien de vidéo YouTube.'; $('#v-lien').focus(); } }, cacher: () => { if (S.joue) S.lecteur?.pause(); } };
 };

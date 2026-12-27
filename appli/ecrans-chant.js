@@ -71,19 +71,28 @@ const EcransChant = o => {
   const enCours = x => { const a = I.accord(x.s); return `<p class="grand-ac"><b>${E.demi && $('#boite').open ? h(x.s) : nomD(x.s)}</b>${x.idee ? ' <span>accord de passage</span>' : ''}</p>${touches(x.notes.map(n => [n.midi, n.nom, x.idee ? BLEU : V]), Math.min(53, x.notes[0].midi), 14)}<p class="petit">Main gauche : ${h(nomNote(x.basse, a))}</p>`; };
   const puces = (a, id = {}, action, sel) => `<div class="puces">${a.map((s, i) => `<${action ? `button data-a="${action}" data-v="${i}" aria-pressed="${i === sel}"` : 'span'} data-jp="${i}">${nomD(s)}</${action ? 'button' : 'span'}>${id[i] ? `<span class="idee" data-jp="${i}i">${nomD(id[i])}</span>` : ''}`).join('')}</div>`;
 
+  /* Tempo du chant : une barre, − et +, ou le rythme tapé du doigt. Il change pendant l'écoute et reste gardé. */
+  const LENT = 40, VITE = 200; let tapes = [];
+  const reglageTempo = c => `<div class="vitesse"><p><b>Tempo du chant</b>${c.tempo ? '' : '<br>L’appli ne le connaît pas encore. Règle-le ici.'}</p><div class="v-rang"><button data-a="ptempo" data-v="-4" aria-label="Plus lent">−</button><p><b data-t="bpm">${tempo(c)}</b> par minute</p><button data-a="ptempo" data-v="4" aria-label="Plus vite">+</button></div><input type="range" data-c="ptempo" min="${LENT}" max="${VITE}" value="${tempo(c)}" aria-label="Tempo du chant"><div class="l e petit"><span>Lent</span><span>Vite</span></div><button class="b large" data-a="ptaper">Taper le tempo</button><p class="petit" style="margin-top:6px">Écoute le chant et touche ce bouton à chaque temps, 4 fois ou plus.</p></div>`;
+  function mettreTempo(v, garder = true) {
+    v = Math.round(Math.min(VITE, Math.max(LENT, v))); if (garder) D.ecrire(E.ouvert, { ...chant(), tempo: v }); Jeu.vitesse(v);
+    document.querySelectorAll('[data-t=bpm]').forEach(e => { e.textContent = v; }); document.querySelectorAll('[data-c=ptempo]').forEach(e => { e.value = v; }); const w = $('#w-tempo'); if (w) w.value = v;
+  }
+  function saisie(t) { if (t.dataset.c !== 'ptempo') return false; mettreTempo(+t.value, false); return true; }
+
   /* Cartes ajoutées à la fiche d'un chant */
   function cartes(c) {
     const l = passagesDe(c); if (!l.length) return ''; const p = l[passageChoisi(c, l)], a = aIdees(c), avec = P.avec && !!a, ec = c.ecoute;
     return `<div class="carte" style="margin-top:14px"><h2 style="margin:0;font-size:23px">Écouter la progression</h2>${l.length > 1 || lignes(c.notes).length > 1 ? seg('ptout', [[0, 'Ce passage'], [1, 'Tout le chant']], P.tout ? 1 : 0, 'Ce que tu écoutes') : ''}${a ? seg('pavec', [[0, 'Simple'], [1, 'Avec mes idées']], avec ? 1 : 0, 'Version') : ''}
       <p style="margin-top:10px;font-weight:650;overflow-wrap:anywhere">${P.tout ? 'Du début à la fin' : h(p.n)}</p>${P.tout ? '' : puces(p.a, avec ? gardees(c, p.a) : {})}<div id="j-vue">${P.pas?.[P.k] ? enCours(P.pas[P.k]) : ''}</div>
-      <div class="l">${bouton('prog', 'Écouter', 'pjouer', '', 'b large')}</div><div class="tempo"><button class="b c" data-a="ptempo" data-v="-4" aria-label="Plus lent">−</button><p><b>${tempo(c)}</b> par minute</p><button class="b c" data-a="ptempo" data-v="4" aria-label="Plus vite">+</button></div>
+      <div class="l">${bouton('prog', 'Écouter', 'pjouer', '', 'b large')}</div>${reglageTempo(c)}
       <label class="champ">Durée de chaque accord<select id="p-temps">${options([[1, '1 temps'], [2, '2 temps'], [3, '3 temps'], [4, '4 temps, une mesure'], [8, '8 temps, deux mesures']], c.temps)}</select></label></div>
     <div class="carte" style="background:var(--citron)"><h2 style="margin:0;font-size:23px">L'appli t'écoute</h2><p style="margin-top:4px">Joue sur ton piano, avec le micro ou un câble. Elle dit si l'accord est bon.</p><button class="b large" data-a="ecouvrir">M'écouter jouer</button>${ec ? `<p style="margin-top:12px"><b>Dernière écoute, ${h(ec.s)} : ${ec.ok} sur ${ec.n}.</b> ${h(ec.t)}</p>` : ''}</div>
     <div class="carte" style="background:var(--orange)"><h2 style="margin:0;font-size:23px">Idées pour ce chant</h2><p style="margin-top:4px">Choisis une section du chant et ses accords. Essaie les idées des 5 niveaux, à deux mains, à leur place dans la musique.</p><button class="b large" data-a="idouvrir">Voir les idées</button></div>
     ${a ? `<div class="carte"><h3>Mes idées gardées</h3>${c.idees.te.map((x, i) => !Techniques.lire(x.k) ? '' : `<div class="lb"><span style="min-width:0"><b>${h(Techniques.lire(x.k).nom)}</b><br><span class="petit">${h(l.find(p => I.memo(p.a) === x.s)?.n || 'Autre passage')}</span></span><button class="b c" data-a="idvoir" data-v="${i}">Ouvrir</button></div>`).join('')}${c.idees.pl.length ? `<div class="lb"><span><b>${c.idees.pl.length} accord${c.idees.pl.length > 1 ? 's' : ''} à ta façon</b><br><span class="petit">${h([...new Set(c.idees.pl.map(x => Techniques.lire(x.k)?.nom).filter(Boolean))].join(', '))}</span></span><button class="b c" data-a="idouvrir">Ouvrir</button></div>` : ''}${c.idees.pa.length ? `<div class="lb"><span><b>${c.idees.pa.length} accord${c.idees.pa.length > 1 ? 's' : ''} de passage</b><br>${[...new Set(c.idees.pa.map(x => x.a))].map(x => nomD(x, c)).join(', ')}</span><button class="b c" data-a="idouvrir" data-v="passage">Ouvrir</button></div>` : ''}${c.idees.g || c.idees.d ? '<div class="lb"><span><b>Arpège</b><br>dans tout le chant</span><button class="b c" data-a="idvider" data-v="ar">Retirer</button></div>' : ''}${c.idees.ph.length ? '<div class="lb"><span><b>Phrases</b><br>à la fin d’un passage</span><button class="b c" data-a="idvider" data-v="ph">Retirer</button></div>' : ''}</div>` : ''}`;
   }
   const passageChoisi = (c, l) => { const n = c.parties[W.sel]?.n, i = l.findIndex(p => p.n === n); return i >= 0 ? i : 0; };
-  const boutonsBoite = c => lignes(c.notes).length ? `<div class="deux" style="margin-bottom:10px">${bouton('boite', 'Écouter les accords', 'pboite')}<button class="b v" data-a="ecouvrir">M'écouter jouer</button></div><button class="b c large" style="margin:0 0 12px;background:var(--orange)" data-a="idouvrir">Idées pour ce chant</button>` : '';
+  const boutonsBoite = c => lignes(c.notes).length ? `<div class="deux" style="margin-bottom:10px">${bouton('boite', 'Écouter les accords', 'pboite')}<button class="b v" data-a="ecouvrir">M'écouter jouer</button></div><button class="b c large" style="margin:0 0 12px;background:var(--orange)" data-a="idouvrir">Idées pour ce chant</button><div class="carte" style="padding:0 0 12px">${reglageTempo(c)}</div>` : '';
 
   const retour = `<button class="b c" data-a="chretour">Retour au chant</button>`;
   const ecrireIdees = (c, n) => { D.ecrire(E.ouvert, { ...D.lire(E.ouvert), idees: { ...c.idees, ...n } }); dessiner(); };
@@ -169,7 +178,8 @@ const EcransChant = o => {
     ptout: v => { Jeu.arreter(); P.tout = +v === 1; dessiner(); }, pavec: v => { Jeu.arreter(); P.avec = +v === 1; dessiner(); },
     pjouer: () => { const c = chant(), l = passagesDe(c), p = l[passageChoisi(c, l)], avec = P.avec && aIdees(c); jouer('prog', P.tout ? partitionChant(c, avec) : faire(p.a, optionsJeu(c, p.a, avec)), c); },
     pboite: () => { const c = chant(); jouer('boite', partitionChant(c, P.avec && aIdees(c), E.demi), c, false); },
-    ptempo: v => { const c = chant(); Jeu.arreter(); D.ecrire(E.ouvert, { ...c, tempo: Math.min(160, Math.max(40, tempo(c) + +v)) }); dessiner(); },
+    ptempo: v => mettreTempo(tempo(chant()) + +v),
+    ptaper: () => { const t = performance.now(); if (t - tapes.at(-1) > 2500) tapes = []; tapes = [...tapes, t].slice(-6); if (tapes.length > 2) mettreTempo(60000 * (tapes.length - 1) / (t - tapes[0])); },
     chretour: () => { Jeu.arreter(); quitterEcoute(); W.sous = 'atelier'; dessiner(true); },
     idouvrir: () => { Jeu.arreter(); $('#boite').close(); W.sous = 'passages'; o.morceau().debut(); aller('chants'); },
     idvoir: v => { const c = chant(), l = passagesDe(c), x = c.idees.te[v]; W.sous = 'idees'; o.idees().voir(Math.max(0, l.findIndex(p => I.memo(p.a) === x.s)), x.k); aller('chants'); }, idvider: v => { const c = chant(); ecrireIdees(c, v === 'ph' ? { ph: [] } : { g: '', d: '' }); },
@@ -182,12 +192,12 @@ const EcransChant = o => {
     lautre: () => { const n = passagesDe(chant()).length; if (!L.boucle) L.s = (L.s + 1) % n; L.boucle = ''; L.lent = 0; L.etape = 'pret'; dessiner(true); }, lpaire: v => { const [a, b] = v.split('|'); commencer(Array.from({ length: 10 }, (_, i) => ({ s: i % 2 ? b : a })), `${a} vers ${b}`); }
   };
   function change(t) {
-    if (t.id === 'p-temps') { Jeu.arreter(); D.ecrire(E.ouvert, { ...chant(), temps: +t.value }); dessiner(); } else if (t.id === 'l-passage') { L.s = +t.value; dessiner(); } else if (t.id === 'l-piano') Ecoute.choisir(t.value);
+    if (t.dataset.c === 'ptempo') mettreTempo(+t.value); else if (t.id === 'p-temps') { Jeu.arreter(); D.ecrire(E.ouvert, { ...chant(), temps: +t.value }); dessiner(); } else if (t.id === 'l-passage') { L.s = +t.value; dessiner(); } else if (t.id === 'l-piano') Ecoute.choisir(t.value);
     else if (['lavec', 'larpege', 'lclic'].includes(t.dataset.c)) { L[t.dataset.c.slice(1)] = t.checked; dessiner(); } else return false; return true;
   }
   // Après chaque dessin : le son et le micro s'arrêtent si l'écran a changé.
   function apres() { if (P.cle && P.ou !== lieu()) Jeu.arreter(); if (E.vue !== 'chants' || !['ecoute', 'idees'].includes(W.sous)) quitterEcoute(); if (P.k >= 0) allumer(); }
   const outils = { chant, passages: passagesDe, passagesDe: id => { const c = D.lire(id); return c && !c.supprime && c.notes ? passagesDe(c) : null; }, ton, tempo, touches, technique, lignes, sections, placees, gardees, nom: (c, s) => nomD(s, c), noms: (notes, a) => [...new Set(notes.map(n => nomNote(n.midi, a)))].join(', '),
     garder: (c, a, k) => D.ecrire(E.ouvert, { ...c, idees: { ...c.idees, pl: c.idees.pl.filter(x => x.s !== I.memo(a)), te: [...c.idees.te.filter(x => x.s !== I.memo(a)), ...(k ? [{ s: I.memo(a), k }] : [])] } }) };
-  return { cartes, boutonsBoite, outils, petitDegre, degre, vues: { ecoute: vueEcoute }, actions, change, apres, stop: () => Jeu.arreter(), cacher: () => { Jeu.arreter(); if (Ecoute.etat.type) { quitterEcoute(); if (W.sous === 'ecoute') dessiner(); } } };
+  return { cartes, boutonsBoite, outils, petitDegre, degre, vues: { ecoute: vueEcoute }, actions, change, saisie, apres, stop: () => Jeu.arreter(), cacher: () => { Jeu.arreter(); if (Ecoute.etat.type) { quitterEcoute(); if (W.sous === 'ecoute') dessiner(); } } };
 };

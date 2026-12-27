@@ -9,10 +9,11 @@ const EcransMorceau = o => {
   // Les quatre genres d'idées. Passage va entre deux accords, les autres sur un accord.
   const GENRES = [['passage', 'Passage'], ['arpege', 'Arpèges'], ['cinq', '5 notes'], ['technique', 'Technique']], PHRASES = ['phmonte', 'phdouce', 'phquestion', 'phtourne'], ARPEGES = ['calme', 'berceuse', 'brise', 'alberti', 'deuxoctaves', 'roule', 'croisees'], CINQ = [...PHRASES, 'penta', 'descente', 'cascade', 'solo'];
   // portee : ce qui tourne en boucle (autour, ligne, section, chant). adr : fin de l'adresse par laquelle on est arrivé.
-  const S = { chant: '', place: null, tout: false, genre: 'passage', niv: 0, portee: 'autour', avec: true, essai: null, titre: '', garder: false, lent: false, ou: null, travail: false, palier: 0, tour: 0, part: null, adr: '' };
+  const S = { chant: '', place: null, tout: false, genre: 'passage', niv: 0, portee: 'autour', avec: true, essai: null, titre: '', garder: false, bpm: 0, ou: null, travail: false, palier: 0, tour: 0, part: null, adr: '' };
 
   /* Places et idées. place : { t: 'a' accord ou 'e' entre deux, p: passage, i: accord }. */
-  const lignes = c => X.sections(c), memo = p => I.memo(p.a), tempo = c => Math.max(30, Math.round(X.tempo(c) * (S.travail ? PALIERS[S.palier][2] : S.lent ? .6 : 1)));
+  const lignes = c => X.sections(c), memo = p => I.memo(p.a), voulu = c => S.bpm || X.tempo(c), tempo = c => Math.max(20, Math.round(voulu(c) * (S.travail ? PALIERS[S.palier][2] : 1)));
+  const ditVitesse = c => { const d = voulu(c) - X.tempo(c); return !d ? 'du chant' : d > 0 ? 'plus vite' : 'plus lent'; };
   const surAccords = (c, p) => X.placees(c, p.a), entre = (c, p) => X.gardees(c, p.a);
   const cle = x => x ? `${x.t}${x.p}.${x.i}` : '', lirePlace = v => { const m = /^([ae])(\d+)\.(\d+)$/.exec(v || ''); return m ? { t: m[1], p: +m[2], i: +m[3] } : null; };
   // Accords possibles entre a et b, par niveau : [niveau, titre, symbole, raison].
@@ -97,10 +98,10 @@ const EcransMorceau = o => {
     const dit = seule ? [] : [...Object.entries(par).map(([i, y]) => `${I.propre(p.a[i])} : ${T.lire(y).nom.toLowerCase()}`)];
     return `<div class="m-lig">${blocs.map(b => `<div class="m-rang">${b.map(([s, i]) => a(s, i) + e(i)).join('')}</div>`).join('')}</div>${dit.length ? `<p class="petit" style="margin-top:5px;font-weight:650">${h([...new Set(dit)].join('. '))}.</p>` : ''}`;
   }
-  const lecteur = (t, c) => `<div id="m-lecteur"><div class="l e" style="flex-wrap:nowrap"><b style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" id="m-quoi">${t}</b><span id="m-tour" style="white-space:nowrap">${texteTour()}</span><button data-a="mlent" aria-pressed="${S.lent}"${S.travail ? ' hidden' : ''}>${S.lent ? 'Lent' : 'Normal'}, ${tempo(c)}</button></div><div class="pb"><i id="m-av"></i></div><div class="m-bt"><button class="b v" data-a="mjouer">${S.marche ? 'Arrêter' : 'Écouter'}</button><button data-a="mavec" data-v="0" aria-pressed="${!S.avec}">Sans idée</button><button data-a="mavec" data-v="1" aria-pressed="${S.avec}">Avec</button></div></div>`;
+  const lecteur = (t, c) => `<div id="m-lecteur"><div class="m-tete2"><p><b id="m-quoi">${t}</b><span id="m-tour">${texteTour()}</span></p><button data-a="mvite" data-v="-4" aria-label="Plus lent">−</button><button class="m-val" data-a="mvite" data-v="0" aria-label="Revenir au tempo du chant"><b id="m-bpm-idee">${tempo(c)}</b><span id="m-dit">${ditVitesse(c)}</span></button><button data-a="mvite" data-v="4" aria-label="Plus vite">+</button></div><div class="pb"><i id="m-av"></i></div><div class="m-bt"><button class="b v" data-a="mjouer">${S.marche ? 'Arrêter' : 'Écouter'}</button><button data-a="mavec" data-v="0" aria-pressed="${!S.avec}">Sans idée</button><button data-a="mavec" data-v="1" aria-pressed="${S.avec}">Avec</button></div></div>`;
   function vue() {
     const c = X.chant(), l = c ? lignes(c) : []; if (!l.length) { W.sous = 'liste'; return versListe(); }
-    if (S.chant !== E.ouvert || !valable(l, S.place)) { const x = S.chant === E.ouvert ? null : S.place; Object.assign(S, { chant: E.ouvert, place: valable(l, x) ? x : premiere(c), essai: null, travail: false }); }
+    if (S.chant !== E.ouvert || !valable(l, S.place)) { if (S.chant !== E.ouvert) S.bpm = 0; const x = S.chant === E.ouvert ? null : S.place; Object.assign(S, { chant: E.ouvert, place: valable(l, x) ? x : premiere(c), essai: null, travail: false }); }
     return S.tout ? toutLeChant(c, l) : S.travail ? travail(c) : premiereVue(c, l);
   }
   const sousTitre = c => `<p style="font-weight:650;overflow-wrap:anywhere">${h(c.titre)}, ton de ${h(X.ton(c)[0])}${X.ton(c)[1] ? ' mineur' : ''}</p>`;
@@ -167,7 +168,9 @@ const EcransMorceau = o => {
   const actions = {
     mplace: v => ouvrir(lirePlace(v)), mfermer: () => { Jeu.arreter(); Object.assign(S, { tout: false, adr: '' }); dessiner(true); }, mtout: () => { Jeu.arreter(); Object.assign(S, { tout: true, essai: null }); dessiner(true); }, mniv: v => { S.niv = +v; S.garder = false; dessiner(); }, mniveaux: () => { Jeu.arreter(); W.sous = 'idees'; idees().ouvrir(0); dessiner(true); },
     mzone: v => { const c = X.chant(), z = [...new Set(lignes(c).map(p => p.z))][v]; deplacer(premiere(c, z)); }, mgenre: v => { const c = X.chant(), z = lignes(c)[S.place.p].z; S.genre = v; deplacer(premiere(c, z), { niv: 0 }); }, mvers: v => deplacer(lirePlace(v)),
-    mjouer: () => { if (S.marche) Jeu.arreter(); else { S.fini = false; if (S.essai === null && !S.travail) S.portee = 'section'; lancer(); } }, mavec: v => { S.avec = +v === 1; rejouer(); dessiner(); }, mlent: () => puis({ lent: !S.lent }),
+    mjouer: () => { if (S.marche) Jeu.arreter(); else { S.fini = false; if (S.essai === null && !S.travail) S.portee = 'section'; lancer(); } }, mavec: v => { S.avec = +v === 1; rejouer(); dessiner(); }, 
+    // Vitesse d'écoute, sans arrêter la musique. Le tempo gardé avec le chant ne change pas.
+    mvite: v => { const c = X.chant(); S.bpm = +v ? Math.min(220, Math.max(30, voulu(c) + +v)) : 0; Jeu.vitesse(tempo(c)); $('#m-bpm-idee').textContent = tempo(c); $('#m-dit').textContent = ditVitesse(c); },
     // Une phrase ou un trille s'entend d'abord à sa place conseillée : la fin de la ligne.
     messai: v => { if (S.marche && S.essai === v) return Jeu.arreter(); if (S.essai !== v && S.genre === 'technique') { const c = X.chant(), n = lignes(c)[S.place.p].a.length; Jeu.arreter(); S.place = { ...S.place, i: FINALES.includes(v) ? n - 1 : 0 }; } essayer(v, true); },
     mouvrir: v => { if (S.essai === v) return puis({ essai: null, garder: false }, false); const j = S.marche; if (S.genre === 'technique' && FINALES.includes(v)) { Jeu.arreter(); S.place = { ...S.place, i: lignes(X.chant())[S.place.p].a.length - 1 }; } essayer(v, j); },
