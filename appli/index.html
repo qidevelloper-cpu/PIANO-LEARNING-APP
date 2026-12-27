@@ -108,6 +108,10 @@ body[data-vue=chants] main .b.c{background:#fff}
 .suite-l{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:12px}.suite-l span{border-radius:14px;padding:9px 2px;text-align:center;font-weight:900;font-size:18px;border:3px solid transparent;overflow-wrap:anywhere;color:var(--noir)}.suite-l .ici{border-color:var(--noir)}.suite-l small{display:block;font-size:14px;font-weight:650}
 .etiq{flex:none;white-space:nowrap;border-radius:12px;padding:6px 11px;font-size:14px;font-weight:800;color:var(--noir)}.lien{background:none;text-decoration:underline;font-weight:750;min-height:44px;padding:0 6px}
 .carte h2+.seg,.carte .seg+.seg,.carte p+.seg,main>p+.seg{margin-top:10px}.b.v:disabled{background:#5C5863;color:#fff}.grille .joue-ici{outline:0}
+#v-ecran{margin-top:12px;border-radius:18px;overflow:hidden;aspect-ratio:16/9;background:var(--noir);color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;scroll-margin:90px}#v-ecran>div{padding:14px}#v-ecran iframe,#v-ecran video{width:100%;height:100%;border:0;display:block;background:#000}#v-ecran .b{margin-top:10px}
+@media(max-width:359px){.v-choix .seg{grid-auto-flow:row;grid-template-columns:1fr 1fr}}
+.v-choix .seg,#v-zone p+.seg{margin-top:8px}
+.v-barre{display:flex;gap:2px;margin-top:12px}.v-barre i{height:16px;border-radius:4px;min-width:2px}.v-part{padding:12px 0;border-top:1.5px solid var(--clair)}.v-part .l{margin-top:8px;gap:6px}.carte .v-part .b.c{background:var(--clair);padding:0 13px}
 .bat{animation:bat .25s}@keyframes bat{from{box-shadow:0 0 0 6px var(--noir)}}
 </style>
 </head>
@@ -140,6 +144,8 @@ body[data-vue=chants] main .b.c{background:#fff}
 <script src="ecrans-chant.js"></script>
 <script src="feuille.js"></script>
 <script src="ecrans-pdf.js"></script>
+<script src="video.js"></script>
+<script src="ecrans-video.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

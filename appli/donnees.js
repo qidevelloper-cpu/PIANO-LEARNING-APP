@@ -60,6 +60,11 @@ const Donnees = (() => {
     if (id === 'gestes') { const ex = {}; if (estObjet(d.ex)) for (const [k, v] of Object.entries(d.ex)) if (/^[a-z]{1,12}-[dg]$/.test(k) && estObjet(v)) ex[k] = { b: entier(v.b, 0, 200, 0), v: estJour(v.v) ? v.v : '' }; return { maj, ex }; }
     if (id === 'objectifs') { const ex = {}; if (estObjet(d.ex)) for (const [k, v] of Object.entries(d.ex)) if (/^[a-z0-9-]{1,30}$/.test(k) && estObjet(v)) ex[k] = { n: entier(v.n, 0, 1000, 0), ...(/^[01]{1,10}$/.test(v.d) ? { d: v.d } : {}) }; return { maj, ex }; }
     if (id === 'acquis') { const liste = {}; if (estObjet(d.liste)) for (const [k, v] of Object.entries(d.liste)) if (/^[a-z0-9-]{1,30}$/.test(k) && v) liste[k] = true; return { maj, liste }; }
+    if (id.startsWith('video-')) {
+      const titre = texte(d.titre, 120).trim(), sec = x => Number.isFinite(x) ? Math.min(36000, Math.max(0, Math.round(x * 10) / 10)) : 0; if (!titre) return null;
+      return { maj, titre, yt: /^[\w-]{11}$/.test(d.yt) ? d.yt : '', duree: sec(d.duree), chant: /^chant-[a-z0-9]{1,40}$/.test(d.chant) ? d.chant : '', cree: estJour(d.cree) ? d.cree : jour(),
+        parties: (Array.isArray(d.parties) ? d.parties : []).filter(p => estObjet(p) && sec(p.b) > sec(p.a)).slice(0, 60).map((p, i) => ({ n: texte(p.n, 60).trim() || `Partie ${i + 1}`, a: sec(p.a), b: sec(p.b), e: entier(p.e, 0, 4, 0), revoir: estJour(p.revoir) ? p.revoir : '', fois: entier(p.fois, 0, 1e5, 0) })) };
+    }
     if (id.startsWith('rythme-')) return texte(d.nom, 40) && estObjet(d.metro) ? { maj, nom: texte(d.nom, 40), metro: d.metro } : null;
     return null;
   }
@@ -95,6 +100,7 @@ const Donnees = (() => {
 
   const reglages = () => docs.reglages || propre('reglages', {});
   const chants = () => Object.entries(docs).filter(([k, v]) => k.startsWith('chant-') && !v.supprime).map(([id, v]) => ({ id, ...v })).sort((a, b) => a.titre.localeCompare(b.titre, 'fr'));
+  const videos = () => Object.entries(docs).filter(([k, v]) => k.startsWith('video-') && !v.supprime).map(([id, v]) => ({ id, ...v })).sort((a, b) => a.titre.localeCompare(b.titre, 'fr'));
   const rythmes = () => Object.entries(docs).filter(([k, v]) => k.startsWith('rythme-') && !v.supprime).map(([id, v]) => ({ id, ...v }));
   const nouvelId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const acquis = () => docs.acquis?.liste || {};
@@ -147,7 +153,7 @@ const Donnees = (() => {
     let n = 0; for (const [k, v] of Object.entries(j.docs)) if (fusionner(k, v)) { n++; envoyer(k); }
     garder(); return n;
   }
-  return { TYPES, STATUTS, INTERVALLES, ACTIVITES, activites, minutesDu, cours, jour, plus, ecart, dateDe, lien, propre, charger, relier, ecrire, reglages, chants, rythmes, nouvelId, acquis, cocher, reviser, aRevoir, exos, noterExo, noterPartie, culte, gestes, noterGeste, essais, noterEssai, auJournal, noter, totalMinutes, exporter, importer,
+  return { TYPES, STATUTS, INTERVALLES, ACTIVITES, activites, minutesDu, cours, jour, plus, ecart, dateDe, lien, propre, charger, relier, ecrire, reglages, chants, videos, rythmes, nouvelId, acquis, cocher, reviser, aRevoir, exos, noterExo, noterPartie, culte, gestes, noterGeste, essais, noterEssai, auJournal, noter, totalMinutes, exporter, importer,
     lire: id => docs[id], supprimer: id => ecrire(id, { supprime: true }), get etat() { return etat; }, suivre: f => { abonne = f; } };
 })();
 if (typeof module !== 'undefined') module.exports = Donnees;

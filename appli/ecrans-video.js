@@ -1,0 +1,132 @@
+// Écrans d'une vidéo : ajouter, découper, travailler une partie en boucle. La découpe est dans video.js.
+const EcransVideo = o => {
+  const { D, E, W, h, $, seg, jauge, options, dessiner, dire, aller, ouvrirBoite, silence, eveil } = o, V = Video, TOURS = 5, LOURD = 500e6;
+  const S = { mode: 'parties', i: 0, vitesse: 1, tours: 0, choix: 'egal', pas: 20, lecteur: null, joue: false, fini: false, erreur: '', ou: '', h: 0 };
+  const film = () => { const v = D.lire(E.ouvert); return v && !v.supprime && E.ouvert.startsWith('video-') ? v : null; };
+  const ecrire = n => D.ecrire(E.ouvert, { ...film(), ...n }), partie = () => film()?.parties[S.i];
+
+  /* Vidéos du téléphone : le fichier reste sur l'appareil, dans la base du navigateur. */
+  const base = (mode, f) => new Promise((ok, non) => { const r = indexedDB.open('piano-videos', 1); r.onupgradeneeded = () => r.result.createObjectStore('films'); r.onerror = () => non(r.error); r.onsuccess = () => { const t = r.result.transaction('films', mode), q = f(t.objectStore('films')); t.oncomplete = () => { r.result.close(); ok(q.result); }; t.onerror = t.onabort = () => { r.result.close(); non(t.error); }; }; });
+  const seance = new Map(); // Fichiers trop gros pour être gardés : ils servent jusqu'à la fermeture.
+  const fichierDe = async id => seance.get(id) || await base('readonly', s => s.get(id)).catch(() => null);
+  async function garder(id, f) { try { if (f.size > LOURD) throw 0; await navigator.storage?.persist?.(); await base('readwrite', s => s.put(f, id)); return true; } catch { seance.set(id, f); return false; } }
+  const oublier = id => { seance.delete(id); base('readwrite', s => s.delete(id)).catch(() => {}); };
+
+  /* Lecteurs. Les deux offrent : temps, duree, joue, aller, jouer, pause, vitesse, fermer. */
+  let api = null;
+  const chargerApi = () => api ??= new Promise((ok, non) => {
+    if (window.YT?.Player) return ok(window.YT); const s = document.createElement('script'), t = setTimeout(() => rate(), 15000), rate = () => { clearTimeout(t); api = null; s.remove(); non(new Error('reseau')); };
+    window.onYouTubeIframeAPIReady = () => { clearTimeout(t); ok(window.YT); }; s.src = 'https://www.youtube.com/iframe_api'; s.onerror = rate; document.head.append(s);
+  });
+  const REFUS = { 2: 'Ce lien YouTube n’est pas bon.', 100: 'Cette vidéo a été retirée ou elle est privée.', 101: 'Son auteur interdit de la lire hors de YouTube. Choisis une autre vidéo.', 150: 'Son auteur interdit de la lire hors de YouTube. Choisis une autre vidéo.', 153: 'YouTube refuse de s’ouvrir ici. Ouvre l’appli installée.' };
+  async function youtube(zone, id, pret) {
+    const YT = await chargerApi(), cible = document.createElement('div'); zone.replaceChildren(cible);
+    const y = new YT.Player(cible, { videoId: id, width: '100%', height: '100%', playerVars: { playsinline: 1, rel: 0 }, events: { onReady: () => pret(L), onStateChange: e => etat(e.data === 1), onError: e => echec(REFUS[e.data] || 'YouTube ne peut pas lire cette vidéo.') } });
+    const L = { temps: () => y.getCurrentTime?.() || 0, duree: () => y.getDuration?.() || 0, titre: () => y.getVideoData?.().title || '', aller: t => y.seekTo(t, true), jouer: () => y.playVideo(), pause: () => y.pauseVideo(), vitesse: v => y.setPlaybackRate(v), fermer: () => { try { y.destroy(); } catch { /* déjà retiré */ } } }; return L;
+  }
+  async function locale(zone, id, pret) {
+    const f = await fichierDe(id); if (!f) { echec('Cette vidéo n’est plus sur ce téléphone. Choisis-la encore une fois : tes parties sont gardées.', true); return null; }
+    const v = document.createElement('video'), url = URL.createObjectURL(f); Object.assign(v, { src: url, playsInline: true, controls: true, preload: 'metadata' }); v.onplay = () => etat(true); v.onpause = () => etat(false); v.onerror = () => echec('Ce téléphone ne sait pas lire cette vidéo. Essaie un fichier MP4.');
+    const L = { temps: () => v.currentTime, duree: () => Number.isFinite(v.duration) ? v.duration : 0, titre: () => '', aller: t => { v.currentTime = t; }, jouer: () => v.play().catch(() => etat(false)), pause: () => v.pause(), vitesse: x => { v.playbackRate = x; }, fermer: () => { v.onerror = v.onpause = null; v.pause(); v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); } };
+    v.onloadedmetadata = () => pret(L); zone.replaceChildren(v); return L;
+  }
+  function fermer() { clearInterval(S.h); S.lecteur?.fermer(); Object.assign(S, { lecteur: null, joue: false, ou: '' }); S.jeton = {}; eveil(false); }
+  async function monter() {
+    const zone = $('#v-ecran'), v = film(); fermer(); if (!zone || !v) return; const moi = S.jeton; S.erreur = ''; S.perdue = false; S.ou = E.ouvert; zone.innerHTML = '<p role="status">La vidéo arrive…</p>';
+    const pret = L => { if (S.jeton !== moi) return L.fermer(); S.lecteur = L; L.vitesse(S.vitesse); if (S.mode === 'travail') L.aller(partie()?.a || 0); connaitre(); maj(); };
+    S.h = setInterval(suivre, 100);
+    try { const L = await (v.yt ? youtube(zone, v.yt, pret) : locale(zone, E.ouvert, pret)); if (L && S.jeton !== moi) L.fermer(); } catch { if (S.jeton === moi) echec('La vidéo demande internet. Vérifie ta connexion, puis réessaie.'); }
+  }
+  function echec(t, perdue = false) { clearInterval(S.h); S.erreur = t; S.perdue = perdue; const z = $('#v-ecran'); if (z) z.innerHTML = `<div role="alert"><p>${h(t)}</p><button class="b v" data-a="${perdue ? 'vretrouver' : 'vreessayer'}">${perdue ? 'Choisir la vidéo' : 'Réessayer'}</button></div>`; maj(); }
+  function etat(j) { if (S.joue === j) return; if (j) silence(); S.joue = j; eveil(j); maj(); }
+  // La durée et le titre ne sont connus qu'une fois la vidéo chargée.
+  function connaitre() {
+    const v = film(), d = Math.floor(S.lecteur.duree() * 10) / 10; if (!v || !d || Math.abs(d - v.duree) < 1 && v.parties.length) return false; const t = S.lecteur.titre();
+    ecrire({ duree: d, titre: v.titre === 'Ma vidéo' && t ? t.slice(0, 120) : v.titre, parties: v.parties.length ? V.bornes(v.parties.map(p => p.a), d, v.parties, v.parties) : V.egales(d, S.pas) }); return true;
+  }
+  function suivre() {
+    const L = S.lecteur; if (!L) return; if (connaitre()) return maj(); const t = L.temps(), x = $('#v-temps'); if (x) x.textContent = V.horloge(t); if (S.mode !== 'travail') return;
+    const p = partie(); if (!p) return; const b = $('#v-av'); if (b) b.style.width = Math.max(0, Math.min(100, 100 * (t - p.a) / (p.b - p.a))) + '%';
+    if (!S.joue || S.saut > performance.now()) return;
+    if (t >= p.b - .05) { S.saut = performance.now() + 700; if (++S.tours >= TOURS) { S.fini = true; L.pause(); } L.aller(p.a); maj(); } else if (t < p.a - 1) { S.saut = performance.now() + 700; L.aller(p.a); }
+  }
+
+  /* Vues */
+  const barre = (l, k) => `<div class="v-barre" aria-hidden="true">${l.map((p, i) => `<i style="flex:${p.b - p.a};background:${i === k ? 'var(--noir)' : p.e >= V.ETAPES ? 'var(--citron)' : p.e ? 'var(--orange)' : '#D5D1DD'}"></i>`).join('')}</div>`;
+  const quandRevoir = p => p.revoir ? o.quand(p.revoir) : 'pas commencée';
+  function liste() {
+    const l = D.videos(); return l.length ? `<h2>Mes vidéos</h2>${l.map(v => { const n = v.parties.filter(p => p.revoir && p.revoir <= D.jour()).length; return `<button class="act" data-a="vouvrir" data-v="${v.id}"><span><b style="overflow-wrap:anywhere">${h(v.titre)}</b></span><span class="petit">${v.parties.length ? `${v.parties.length} partie${v.parties.length > 1 ? 's' : ''}, ${V.part(v.parties)} % maîtrisé${n ? `, ${n} à revoir` : ''}` : 'À découper'}</span></button>`; }).join('')}` : '';
+  }
+  function vue() {
+    const v = film(); if (!v) { W.sous = 'liste'; return o.liste(); } if (S.mode !== 'couper' && !v.parties.length) S.mode = 'couper'; S.i = Math.min(S.i, Math.max(0, v.parties.length - 1));
+    return `<div class="l e">${S.mode === 'parties' ? '<button class="b c" data-a="vliste">Ma liste</button>' : '<button class="b c" data-a="vparties">Toutes les parties</button>'}</div><div id="v-haut">${haut(v)}</div>${S.mode === 'parties' ? '' : '<div id="v-ecran"></div>'}<div id="v-zone">${zone(v)}</div>`;
+  }
+  const haut = v => `<h1 style="font-size:29px;margin-top:16px;overflow-wrap:anywhere">${h(S.mode === 'couper' ? 'Découper la vidéo' : S.mode === 'travail' ? v.parties[S.i].n : v.titre)}</h1>${S.mode === 'travail' ? `<p>Partie ${S.i + 1} sur ${v.parties.length}</p>` : ''}`;
+  const zone = v => ({ parties: vueParties, couper: vueCouper, travail: vueTravailPartie })[S.mode](v);
+  function vueParties(v) {
+    const k = V.prochaine(v.parties, D.jour()), chants = D.chants();
+    return `<p><b>${V.part(v.parties)} %</b> de la vidéo est maîtrisé.</p>${barre(v.parties, k)}${k >= 0 ? `<button class="b large" data-a="vtravail" data-v="${k}">${v.parties.some(p => p.fois) ? 'Continuer' : 'Commencer'} : ${h(v.parties[k].n)}</button>` : '<p class="retenir">Rien à revoir aujourd’hui. Reviens demain.</p>'}
+    <div class="carte" style="margin-top:14px">${v.parties.map((p, i) => `<div class="lb"><span style="flex:1;min-width:0"><b style="overflow-wrap:anywhere">${h(p.n)}</b><br><span class="petit">${V.horloge(p.a)} à ${V.horloge(p.b)}, ${quandRevoir(p)}</span><span style="display:flex;margin-top:6px;--j:${p.e >= V.ETAPES ? 'var(--citron)' : 'var(--orange)'}">${jauge(p.e * 100 / V.ETAPES, p.n)}</span></span><button class="b c" data-a="vtravail" data-v="${i}" aria-label="${p.e >= V.ETAPES ? 'Revoir' : 'Travailler'} : ${h(p.n)}">${p.e >= V.ETAPES ? 'Revoir' : 'Travailler'}</button></div>`).join('')}</div>
+    <div class="carte"><label class="champ" style="margin-top:0">Titre<input id="v-titre" maxlength="120" value="${h(v.titre)}"></label>${chants.length ? `<label class="champ">Chant de cette vidéo<select id="v-chant">${options([['', 'Aucun'], ...chants.map(c => [c.id, c.titre])], v.chant)}</select></label><p class="aide">Choisis un chant avec ses accords : l’appli pourra t’écouter jouer.</p>` : ''}</div>
+    <div class="l" style="margin-top:14px"><button class="b" data-a="vcouper">Modifier le découpage</button><button class="b c" data-a="vsupprimer">Supprimer</button></div>`;
+  }
+  function vueCouper(v) {
+    const l = v.parties, pret = !!S.lecteur && v.duree > 0; if (!pret && !l.length) return S.erreur ? '' : '<p style="margin-top:12px">Si la vidéo attend, lance-la une seconde : l’appli lira sa durée.</p>';
+    const corps = { egal: () => `<label class="champ">Durée d’une partie<select id="v-pas">${options([10, 15, 20, 30, 45, 60].map(x => [x, x + ' secondes']), S.pas)}</select></label><button class="b large" data-a="vegal">Couper en parties égales</button>`,
+      main: () => `<p style="margin-top:12px">Regarde la vidéo. Touche le bouton au début de chaque nouveau morceau.</p><button class="b v large" data-a="vici"${pret ? '' : ' disabled'}><span>Couper ici, à <span id="v-temps">${V.horloge(S.lecteur?.temps() || 0)}</span></span></button>`,
+      chapitres: () => `<label class="champ">Chapitres de la vidéo<textarea id="v-chap" rows="5" placeholder="0:00 Intro&#10;0:32 Couplet&#10;1:14 Refrain"></textarea></label><p class="aide">Sur YouTube, ouvre la description de la vidéo et copie les lignes avec les minutes.</p><button class="b large" data-a="vchap">Couper aux chapitres</button>`,
+      silence: () => `<p style="margin-top:12px">L’appli écoute le son et coupe aux silences. Cela marche mieux quand le professeur fait des pauses.</p><button class="b large" data-a="vsilence"${S.cherche ? ' disabled' : ''}>${S.cherche ? 'Je cherche les silences…' : 'Couper aux silences'}</button>` };
+    if (S.choix === 'silence' && v.yt) S.choix = 'egal';
+    return `<p style="margin-top:14px;font-weight:700">Comment couper ?</p><div class="v-choix">${seg('vchoix', [['egal', 'Égal'], ['main', 'Moi-même'], ['chapitres', 'Chapitres'], ...(v.yt ? [] : [['silence', 'Silences']])], S.choix, 'Comment couper')}</div>${corps[S.choix]()}
+    ${barre(l, -1)}<div class="carte" style="margin-top:12px"><h2 style="margin:0;font-size:22px">${l.length} partie${l.length > 1 ? 's' : ''}</h2>${l.map((p, i) => `<div class="v-part"><label class="champ" style="margin:0">Partie ${i + 1}, ${V.horloge(p.a)} à ${V.horloge(p.b)}<input data-c="vnom" data-v="${i}" id="v-n${i}" maxlength="60" value="${h(p.n)}"></label><div class="l"><button class="b c" data-a="vvoir" data-v="${i}">Voir</button>${i ? `<button class="b c" data-a="vmoins" data-v="${i}" aria-label="Commencer 1 seconde plus tôt : ${h(p.n)}">− 1 s</button><button class="b c" data-a="vplus" data-v="${i}" aria-label="Commencer 1 seconde plus tard : ${h(p.n)}">+ 1 s</button><button class="b c" data-a="vjoindre" data-v="${i}">Joindre à la ${i}</button>` : ''}</div></div>`).join('')}</div><button class="b v large" data-a="vparties">C’est bon, apprendre</button>`;
+  }
+  function vueTravailPartie(v) {
+    const p = v.parties[S.i], n = v.parties.length;
+    return `<div class="l e" style="margin-top:12px;gap:8px;flex-wrap:nowrap"><b>${V.horloge(p.a)}</b><div class="jg" style="--j:var(--rose)"><i id="v-av" style="width:0;transition:none"></i></div><b>${V.horloge(p.b)}</b></div>
+    <button class="b large" data-a="vjouer"${S.lecteur ? '' : ' disabled'}>${S.joue ? 'Pause' : S.fini ? 'Encore 5 fois' : 'Jouer en boucle'}</button><p role="status" style="font-weight:700;margin-top:10px">${S.fini ? 'Vu 5 fois. À toi, au piano.' : `La partie recommence toute seule : ${Math.min(TOURS, S.tours + 1)} fois sur ${TOURS}`}</p>
+    <p style="font-weight:700;margin-top:14px">Vitesse de la vidéo</p>${seg('vvit', [[.5, '0,5×'], [.75, '0,75×'], [1, '1×']], S.vitesse, 'Vitesse de la vidéo')}
+    <p style="font-weight:700;margin-top:16px">Tu l’as jouée au piano ?</p><div class="seg"><button data-a="vavis" data-v="oublie" style="background:var(--rose)">Pas encore</button><button data-a="vavis" data-v="difficile" style="background:var(--orange)">Difficile</button><button data-a="vavis" data-v="bien" style="background:var(--citron)">Bien</button></div><p class="aide doux">4 fois « Bien », à des jours différents, et la partie est solide.</p>
+    ${v.chant && /\[[^\]]+\]/.test(D.lire(v.chant)?.notes || '') ? `<button class="b v large" data-a="vecoute" data-v="${v.chant}">M’écouter jouer ce chant</button>` : ''}
+    <div class="deux">${S.i ? `<button class="b c" data-a="vtravail" data-v="${S.i - 1}">Partie d’avant</button>` : ''}${S.i + 1 < n ? `<button class="b c" data-a="vtravail" data-v="${S.i + 1}">Partie suivante</button>` : ''}</div>`;
+  }
+  // Redessine tout sauf la vidéo, qui continue de jouer.
+  function maj() { const v = film(), z = $('#v-zone'); if (!v || !z || W.sous !== 'video') return; const f = document.activeElement, c = f?.id ? '#' + CSS.escape(f.id) : f?.dataset?.a ? `[data-a="${f.dataset.a}"][data-v="${CSS.escape(f.dataset.v || '')}"]` : '', saisie = $('#v-chap')?.value; $('#v-haut').innerHTML = haut(v); z.innerHTML = zone(v); if (saisie && $('#v-chap')) $('#v-chap').value = saisie; if (c && f !== document.activeElement) z.querySelector(c)?.focus({ preventScroll: true }); }
+  function apres() { if (E.vue !== 'chants' || W.sous !== 'video' || S.mode === 'parties') { if (S.ou) fermer(); return; } if (!$('#v-ecran')?.firstChild) monter(); }
+
+  /* Ajout */
+  function boiteAjout() {
+    ouvrirBoite(`<form id="fvideo"><h2 style="margin-top:0">Ajouter une vidéo</h2><p>L’appli la découpe en petites parties. Tu les apprends une par une.</p><div class="carte" style="background:var(--rose);margin-top:14px"><h3>Un lien YouTube</h3><label class="champ">Colle le lien<input id="v-lien" inputmode="url" autocomplete="off" placeholder="https://youtu.be/…" maxlength="500"></label><p id="v-err" role="alert" style="font-weight:700"></p><button class="b large" type="submit">Ouvrir la vidéo</button><p class="petit" style="margin-top:8px">Il faut internet pour la regarder.</p></div>
+    <div class="carte" style="background:#8FD3FF"><h3>Une vidéo du téléphone</h3><p>Elle reste sur ton téléphone et marche sans internet.</p><button class="b large" type="button" data-a="vfichier">Choisir une vidéo</button></div><button class="b c" type="button" style="margin-top:12px" data-a="fermer">Annuler</button></form>`);
+  }
+  function creer(n) { const id = D.nouvelId('video-'); D.ecrire(id, { cree: D.jour(), ...n }); return id; }
+  function ouvrir(id, mode) { const v = D.lire(id); fermer(); E.ouvert = id; Object.assign(S, { mode: mode || (v.parties.length ? 'parties' : 'couper'), i: 0 }); W.sous = 'video'; $('#boite').close(); aller('chants'); }
+  function parLien(lien, chant = null) { const yt = V.idYoutube(lien); if (!yt) return false; const deja = D.videos().find(v => v.yt === yt); ouvrir(deja ? deja.id : creer({ titre: chant ? chant.titre : 'Ma vidéo', yt, chant: chant?.id || '' })); return true; }
+  const choisirFichier = suite => { $('#f-video')?.remove(); const i = document.createElement('input'); Object.assign(i, { type: 'file', id: 'f-video', accept: 'video/*,audio/*', hidden: true }); i.onchange = () => { i.remove(); if (i.files[0]) suite(i.files[0]); }; document.body.append(i); i.click(); };
+  const enregistrer = async (id, f) => { if (!await garder(id, f)) dire('Vidéo trop lourde pour être gardée. Choisis-la encore à la prochaine ouverture.'); };
+  async function couperSilences() {
+    const id = E.ouvert, f = await fichierDe(id), v = film(); if (!f || !v) return; if (v.duree > 1200) return dire('Cette vidéo est trop longue pour chercher les silences. Coupe-la en parties égales.'); S.cherche = true; maj();
+    try { const c = new OfflineAudioContext(1, 1, 8000), a = await c.decodeAudioData(await f.arrayBuffer()), t = V.silences(a.getChannelData(0), a.sampleRate); S.cherche = false; if (E.ouvert !== id) return; if (t.length) changerParties(V.bornes(t, v.duree, [], v.parties)); else dire('Aucun silence trouvé. Essaie « Moi-même ».'); }
+    catch { S.cherche = false; dire('Le son de cette vidéo ne se lit pas. Essaie « Moi-même ».'); } maj();
+  }
+  function changerParties(l) { const avant = film().parties, id = E.ouvert; ecrire({ parties: l }); maj(); dire(`${l.length} partie${l.length > 1 ? 's' : ''}`, () => { D.ecrire(id, { ...D.lire(id), parties: avant }); maj(); }); }
+  const mode = (m, i = S.i) => { const garde = S.lecteur && S.mode !== 'parties' && m === S.mode; Object.assign(S, { mode: m, i, tours: 0, fini: false }); if (garde) { S.lecteur.pause(); S.lecteur.aller(partie()?.a || 0); maj(); scrollTo(0, 0); } else { fermer(); dessiner(true); } };
+  const actions = {
+    vajout: boiteAjout, vfichier: () => choisirFichier(async f => { const id = creer({ titre: f.name.replace(/\.\w{2,4}$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 120) || 'Ma vidéo', yt: '' }); await enregistrer(id, f); ouvrir(id); }), vretrouver: () => choisirFichier(async f => { await enregistrer(E.ouvert, f); monter(); }), vreessayer: () => monter(),
+    vouvrir: v => ouvrir(v), vduchant: v => parLien(D.lire(v).lien, { id: v, ...D.lire(v) }), vliste: () => { W.sous = 'liste'; dessiner(true); }, vparties: () => { if (!film().parties.length) { W.sous = 'liste'; return dessiner(true); } mode('parties'); }, vcouper: () => mode('couper'), vtravail: v => mode('travail', +v),
+    vsupprimer: () => { const id = E.ouvert, v = film(); D.supprimer(id); W.sous = 'liste'; dessiner(true); const t = setTimeout(() => oublier(id), 15000); dire('Supprimé : ' + v.titre, () => { clearTimeout(t); D.ecrire(id, v); dessiner(); }); },
+    vchoix: v => { S.choix = v; maj(); }, vegal: () => changerParties(V.egales(film().duree, S.pas)), vsilence: couperSilences,
+    vchap: () => { const v = film(), l = V.chapitres($('#v-chap').value).filter(x => x.a < v.duree - 2); if (!l.length) return dire('Aucune ligne avec des minutes, comme « 0:32 Couplet ».'); changerParties(V.bornes(l.map(x => x.a), v.duree, l.filter(x => x.n), v.parties)); },
+    vici: () => { const l = V.couper(film().parties, S.lecteur.temps()); if (!l) return dire('Trop près d’une autre coupe.'); changerParties(l); }, vvoir: v => { const p = film().parties[v]; S.lecteur?.aller(p.a); S.lecteur?.jouer(); $('#v-ecran').scrollIntoView({ block: 'center' }); },
+    vmoins: v => { ecrire({ parties: V.decaler(film().parties, +v, -1) }); maj(); }, vplus: v => { ecrire({ parties: V.decaler(film().parties, +v, 1) }); maj(); }, vjoindre: v => changerParties(V.joindre(film().parties, +v)),
+    vjouer: () => { const L = S.lecteur, p = partie(); if (S.joue) return L.pause(); if (S.fini) Object.assign(S, { tours: 0, fini: false }); const t = L.temps(); if (t < p.a - .5 || t >= p.b - .2) { S.saut = performance.now() + 700; L.aller(p.a); } L.jouer(); }, vvit: v => { S.vitesse = +v; S.lecteur?.vitesse(+v); maj(); },
+    vavis: v => { const f = film(), i = S.i; S.lecteur?.pause(); ecrire({ parties: f.parties.map((p, k) => k === i ? V.noter(p, v, D.jour(), D.plus) : p) }); const p = film().parties[i], k = V.prochaine(film().parties, D.jour()); if (v !== 'bien') { S.vitesse = v === 'oublie' ? .5 : .75; S.lecteur?.vitesse(S.vitesse); Object.assign(S, { tours: 0, fini: false }); maj(); return dire('Reprends plus lentement, une main à la fois.'); } dire(`${p.n} : ${o.quand(p.revoir)}`); if (k >= 0) mode('travail', k); else mode('parties'); },
+    vecoute: v => { fermer(); E.ouvert = v; o.ecouter(); }
+  };
+  function change(t) {
+    if (t.id === 'v-titre') { if (t.value.trim()) ecrire({ titre: t.value.trim() }); maj(); } else if (t.id === 'v-chant') { ecrire({ chant: t.value }); maj(); } else if (t.id === 'v-pas') S.pas = +t.value; else if (t.dataset.c === 'vnom') { const i = +t.dataset.v; if (t.value.trim()) ecrire({ parties: film().parties.map((p, k) => k === i ? { ...p, n: t.value.trim() } : p) }); } else return false; return true;
+  }
+  // Suite de l'adresse : le bouton Retour du téléphone revient aux parties.
+  const suite = () => S.mode === 'parties' ? '' : S.mode === 'couper' ? '/couper' : '/' + (S.i + 1);
+  function lireSuite(x) { S.mode = x === 'couper' ? 'couper' : /^\d{1,2}$/.test(x || '') ? 'travail' : 'parties'; if (S.mode === 'travail') S.i = Math.max(0, +x - 1); Object.assign(S, { tours: 0, fini: false }); }
+  return { vue, liste, actions, change, apres, suite, lireSuite, parLien, estVideo: s => !!V.idYoutube(s || ''), envoyer: () => { if (!parLien($('#v-lien').value)) { $('#v-err').textContent = 'Ce n’est pas un lien de vidéo YouTube.'; $('#v-lien').focus(); } }, cacher: () => { if (S.joue) S.lecteur?.pause(); } };
+};

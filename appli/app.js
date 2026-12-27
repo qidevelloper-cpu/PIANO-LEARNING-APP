@@ -213,7 +213,7 @@ function listeChants() {
 function vueChants() {
   const t = D.chants(), n = t.filter(c => c.statut === 'Su').length;
   return `<h1>À apprendre</h1>${ongletsTravail()}<p style="margin:14px 0 16px">${t.length ? `<b>${n}</b> su${n > 1 ? 's' : ''} sur <b>${t.length}</b>. Coche quand tu sais jouer.` : 'Chants, morceaux et vidéos que tu choisis toi-même.'}</p>
-  <div class="l"><button class="b" data-a="nouveau">Ajouter un chant</button><button class="b" data-a="nouvelexo">Ajouter un exercice</button><button class="b c" data-a="coller">Coller une liste</button></div><button class="b v large" data-a="pdfchoisir">Ajouter un chant depuis un PDF</button><p class="petit" style="margin-top:6px">L’appli lit les accords et les paroles du PDF.</p>
+  <div class="l"><button class="b" data-a="nouveau">Ajouter un chant</button><button class="b" data-a="nouvelexo">Ajouter un exercice</button><button class="b c" data-a="coller">Coller une liste</button></div><button class="b v large" data-a="pdfchoisir">Ajouter un chant depuis un PDF</button><p class="petit" style="margin-top:6px">L’appli lit les accords et les paroles du PDF.</p><button class="b large" style="background:var(--rose);color:var(--noir)" data-a="vajout">Ajouter une vidéo à découper</button>${Films.liste()}${t.length && D.videos().length ? '<h2>Mes chants et morceaux</h2>' : ''}
   <input id="cherche" type="search" placeholder="Chercher un titre" aria-label="Chercher un titre" value="${h(E.cherche)}" style="margin:14px 0 8px">
   <div class="filtres" role="group" aria-label="Filtrer">${FILTRES.map(([v, x]) => `<button data-a="filtre" data-v="${v}" aria-pressed="${E.filtre === v}">${x}</button>`).join('')}</div><div id="liste">${listeChants()}</div>`;
 }
@@ -258,7 +258,7 @@ function boiteChant(id) {
   E.ouvert = id; const h0 = c.ton ? M.hauteur(c.ton) : null, ton = h0 ? M.transposer(c.ton, E.demi, M.enBemols((h0.pc + E.demi + 120) % 12, c.mineur)) + (c.mineur ? ' mineur' : '') : '', acc = /\[[^\]]+\]/.test(c.notes);
   ouvrirBoite(`<div class="l e" style="align-items:flex-start"><h2 style="margin:6px 0 0;font-size:26px;flex:1;overflow-wrap:anywhere">${h(c.titre)}</h2><button class="b c r" data-a="fermer" aria-label="Fermer"><svg class="i" aria-hidden="true" viewBox="0 0 22 22"><path d="M5 5l12 12M17 5L5 17"/></svg></button></div>
   <p class="doux">${c.type}${ton ? ', en ' + h(ton) : ''}. ${c.fois ? `Travaillé ${c.fois} fois` : 'Pas encore travaillé'}${c.revoir ? ', ' + quand(c.revoir) : ''}.</p>
-  ${c.lien ? `<a class="b v" style="margin-top:14px" href="${h(c.lien)}" target="_blank" rel="noopener noreferrer">${c.lien.startsWith('https://accords.app/') ? 'Paroles et vidéo' : 'Voir la vidéo'}</a>` : ''}
+  ${c.lien ? `<a class="b v" style="margin-top:14px" href="${h(c.lien)}" target="_blank" rel="noopener noreferrer">${c.lien.startsWith('https://accords.app/') ? 'Paroles et vidéo' : 'Voir la vidéo'}</a>${Films.estVideo(c.lien) ? ` <button class="b" style="background:var(--rose);color:var(--noir);margin-top:14px" data-a="vduchant" data-v="${id}">Découper cette vidéo</button>` : ''}` : ''}
   <button class="b" style="width:100%;margin-top:14px;min-height:54px" data-a="atelier">${c.parties.length ? `Atelier : ${Methode.part(c.parties, p => p.e >= 5)} % prêt` : 'Apprendre passage par passage'}</button>
   <h2>Où en es-tu ?</h2>${seg('statut', D.STATUTS.map(x => [x, x]), c.statut, 'Où en es-tu')}
   <h2>Tu viens de le jouer ?</h2><div class="seg"><button data-a="avis" data-v="oublie" style="background:var(--rose)">Oublié</button><button data-a="avis" data-v="difficile" style="background:var(--orange)">Difficile</button><button data-a="avis" data-v="bien" style="background:var(--citron)">Bien</button></div>
@@ -363,7 +363,7 @@ function vueMethode() {
 }
 const SOUS = [['liste', 'Ma liste'], ['culte', 'Culte'], ['gestes', 'Gestes'], ['methode', 'Méthode']];
 function vueTravail() {
-  if (Chant.vues[W.sous]) return Chant.vues[W.sous](); if (W.sous === 'guide') return vueGuide(); if (W.sous === 'atelier') return vueAtelier(); if (W.sous === 'liste') return vueChants();
+  if (W.sous === 'video') return Films.vue(); if (Chant.vues[W.sous]) return Chant.vues[W.sous](); if (W.sous === 'guide') return vueGuide(); if (W.sous === 'atelier') return vueAtelier(); if (W.sous === 'liste') return vueChants();
   return `<h1>${{ culte: 'Le prochain culte', gestes: 'Gestes', methode: 'Bien travailler' }[W.sous]}</h1>${ongletsTravail()}${{ culte: vueCulte, gestes: vueGestes, methode: vueMethode }[W.sous]()}`;
 }
 const ongletsTravail = () => `<div class="onglets quatre" style="margin-top:14px" role="group" aria-label="Travail">${SOUS.map(([v, t]) => `<button data-a="sous" data-v="${v}" aria-pressed="${W.sous === v}">${t}</button>`).join('')}</div>`;
@@ -860,12 +860,12 @@ function dessiner(haut) {
   document.querySelectorAll('nav button').forEach(b => b.dataset.v === E.vue ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('#mini').hidden = !Metro.etat.joue || E.vue === 'metronome' || E.vue === 'cercle' || (E.vue === 'chants' && ['guide', 'gestes'].includes(W.sous));
   if (haut) { scrollTo(0, 0); p.focus({ preventScroll: true }); } else if (cle && f !== document.activeElement) p.querySelector(cle)?.focus({ preventScroll: true });
-  garderLecture(); Chant.apres();
+  garderLecture(); Chant.apres(); Films.apres();
 }
 // Écrans du cercle qui ont leur propre adresse : cours, accords, ton.
 const sousCercle = () => ({ cours: () => '/cours' + (CO.lecon ? '/' + CO.lecon + (CO.exo ? '/' + CO.exo.id : '') : ''), dico: () => '/dico' + (X.page === 'accueil' ? '' : '/' + X.page), ton: () => '/ton' + (T.mode ? '/' + T.mode : '') })[C.onglet]?.() || '';
 // Adresse de l'écran : le bouton Retour du téléphone revient à l'écran d'avant.
-const adresse = () => '#' + E.vue + (E.vue === 'parcours' ? E.but ? '/' + E.but : '' : E.vue === 'cercle' ? sousCercle() : E.vue !== 'chants' || W.sous === 'liste' ? '' : '/' + W.sous + (['atelier', 'guide', 'idees', 'ecoute'].includes(W.sous) ? '/' + E.ouvert : ''));
+const adresse = () => '#' + E.vue + (E.vue === 'parcours' ? E.but ? '/' + E.but : '' : E.vue === 'cercle' ? sousCercle() : E.vue !== 'chants' || W.sous === 'liste' ? '' : '/' + W.sous + (W.sous === 'video' ? '/' + E.ouvert + Films.suite() : ['atelier', 'guide', 'idees', 'ecoute'].includes(W.sous) ? '/' + E.ouvert : ''));
 function lireAdresse() {
   const [v, s, id, exo] = location.hash.slice(1).split('/'); if (!VUES.includes(v)) return false;
   if (W.sous === 'guide' && s !== 'guide') quitterGuide();
@@ -877,7 +877,8 @@ function lireAdresse() {
     else if (['cours', 'dico', 'ton'].includes(C.onglet)) C.onglet = 'accords';
     return true;
   } if (v !== 'chants') return true;
-  if (['atelier', 'guide', 'idees', 'ecoute'].includes(s)) { const c = D.lire(id); if (c && !c.supprime && c.parties) { E.ouvert = id; W.sous = s === 'guide' && !W.etapes ? 'atelier' : s; } else W.sous = 'liste'; }
+  if (s === 'video') { const v = D.lire(id); if (v && !v.supprime && id.startsWith('video-')) { E.ouvert = id; W.sous = 'video'; Films.lireSuite(exo); } else W.sous = 'liste'; }
+  else if (['atelier', 'guide', 'idees', 'ecoute'].includes(s)) { const c = D.lire(id); if (c && !c.supprime && id.startsWith('chant-')) { E.ouvert = id; W.sous = s === 'guide' && !W.etapes ? 'atelier' : s; } else W.sous = 'liste'; }
   else W.sous = SOUS.some(x => x[0] === s) ? s : 'liste';
   if (W.sous === 'gestes') reprendreGeste(); return true;
 }
@@ -899,11 +900,15 @@ const allerCercle = n => { C.sept = false; Object.assign(C, n); E.vue = 'cercle'
 // Écrans d'un chant (progression, idées, écoute du piano) : voir ecrans-chant.js.
 const Chant = EcransChant({ D, M, A, E, W, h, $, seg, jauge, options, avecVoix, dessiner: x => dessiner(x), dire: t => dire(t), aller: v => aller(v), eveil, liste: () => vueChants(), silence: () => { finLecture(); if (LU.cle) Voix.arreter(); if (Metro.etat.joue) Metro.arreter(); } });
 
+// Vidéos découpées en parties : voir ecrans-video.js.
+const Films = EcransVideo({ D, E, W, h, $, seg, jauge, options, dessiner: x => dessiner(x), dire: (t, f) => dire(t, f), aller: v => aller(v), ouvrirBoite: x => ouvrirBoite(x), eveil, quand: j => quand(j), liste: () => vueChants(), ecouter: () => ACTIONS.ecouvrir(), silence: () => { finLecture(); if (LU.cle) Voix.arreter(); Chant.stop(); if (Metro.etat.joue) Metro.arreter(); } });
+
 // Chants ajoutés depuis un PDF : voir ecrans-pdf.js.
 const Pdf = EcransPdf({ D, h, $, options, dire: t => dire(t), dessiner: () => dessiner(), ouvrirBoite: x => ouvrirBoite(x), tons: TONS_LISTE, ouvrir: id => ACTIONS.ouvrir(id) });
 
 const ACTIONS = {
   ...Pdf.actions,
+  ...Films.actions,
   ...Chant.actions,
   dire: v => { if (LU.cle === v) return Voix.arreter(); finLecture(); Chant.stop(); if (Metro.etat.joue && !W.marche) Metro.arreter(); LU.cle = v; LU.i = -1; const z = zoneLue(); if (!z) { LU.cle = null; return; } Voix.etat.vitesse = D.reglages().allure; Voix.lire(couperZone(z).map(p => p.t)); },
   vfin: () => Voix.arreter(), vpause: () => Voix.pause(), vpas: v => Voix.aller(+v), vdebit: v => { D.ecrire('reglages', { ...D.reglages(), allure: +v }); Voix.vitesse(+v); },
@@ -1028,7 +1033,7 @@ document.addEventListener('input', e => {
   else if (t.closest('#fchant') && !t.closest('#fchant').dataset.v) try { localStorage.setItem('touche-brouillon', JSON.stringify(lireForm())); } catch { /* brouillon non gardé */ }
 });
 document.addEventListener('change', e => {
-  const t = e.target, v = t.dataset.v; if (Chant.change(t) || Pdf.change(t)) return;
+  const t = e.target, v = t.dataset.v; if (Chant.change(t) || Pdf.change(t) || Films.change(t)) return;
   if (t.dataset.c === 'bloc') { D.noter(v, minutes(blocsSeance().find(b => b.id === v)), t.checked); if (E.chrono?.id === v) E.chrono = null; dessiner(); }
   else if (t.dataset.c === 'su') { const c = D.lire(v); marquer(v, t.checked ? 'Su' : 'En cours', c); dessiner(); if (t.checked) dire('Su. ' + quand(D.lire(v).revoir)); }
   else if (t.dataset.c === 'acquis') { D.cocher(v, t.checked); const o = [...document.querySelectorAll('details')].map(d => d.open); dessiner(); document.querySelectorAll('details').forEach((d, i) => { d.open = o[i]; }); }
@@ -1058,6 +1063,7 @@ document.addEventListener('submit', e => {
     if (!D.ecrire(id, { statut: 'À apprendre', cree: D.jour(), ...(D.lire(id) || {}), ...n })) { $('#f-err').textContent = 'Écris un titre.'; $('#f-titre').focus(); return; }
     if (!f.dataset.v) try { localStorage.removeItem('touche-brouillon'); } catch { /* rien à effacer */ }
     E.demi = 0; $('#boite').close(); dessiner(); dire('Enregistré : ' + D.lire(id).titre);
+  } else if (f.id === 'fvideo') { Films.envoyer();
   } else if (f.id === 'fpdf') { Pdf.enregistrer();
   } else if (f.id === 'factivite') {
     const id = f.dataset.v || D.nouvelId('act-'), ok = D.ecrire(id, { ...(D.lire(id) || {}), date: $('#a-date').value, type: $('#a-type').value, min: +$('#a-min').value || 0, chant: $('#a-chant').value, note: $('#a-note').value.trim() });
@@ -1077,7 +1083,7 @@ D.suivre(quoi => { if (quoi === 'etat') { const s = $('#sauve'); if (s) s.textCo
 // Installation et mode hors ligne : seulement hors de Claude, sur une adresse web.
 addEventListener('beforeinstallprompt', e => { e.preventDefault(); E.invite = e; if (E.vue === 'parcours') dessiner(); });
 if (!DANS_CLAUDE && location.protocol.startsWith('http') && navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(() => {});
-addEventListener('pagehide', () => { if (LU.cle) Voix.arreter(); Chant.cacher(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) Chant.cacher(); }); $('#boite').addEventListener('close', () => Chant.stop());
+addEventListener('pagehide', () => { if (LU.cle) Voix.arreter(); Chant.cacher(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { Chant.cacher(); Films.cacher(); } }); $('#boite').addEventListener('close', () => Chant.stop());
 D.charger(); if (window.MES_DONNEES) D.importer(JSON.stringify(window.MES_DONNEES)); if (D.reglages().metro) Metro.regler(D.reglages().metro);
 lireAdresse(); dessiner(); D.relier();
 }
