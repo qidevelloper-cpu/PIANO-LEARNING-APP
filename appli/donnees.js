@@ -23,6 +23,11 @@ const Donnees = (() => {
     const l = x => (Array.isArray(x) ? x : []).filter(y => estObjet(y) && typeof y.s === 'string' && y.s.length <= 400), arp = (x, ok) => ok.includes(x) ? x : ''; d = estObjet(d) ? d : {};
     return { te: l(d.te).filter(x => /^[a-z0-9]{2,20}$/.test(x.k)).slice(0, 40).map(x => ({ s: x.s, k: x.k })), pl: l(d.pl).filter(x => /^[a-z0-9]{2,20}$/.test(x.k)).slice(0, 400).map(x => ({ s: x.s, i: entier(x.i, 0, 60, 0), k: x.k, ...zone(x) })), pa: l(d.pa).filter(x => /^[^<>&"]{1,24}$/.test(x.a)).slice(0, 400).map(x => ({ s: x.s, i: entier(x.i, 0, 60, 0), a: x.a, ...zone(x) })), g: arp(d.g, ['calme', 'berceuse']), d: arp(d.d, ['monte', 'brise']), ph: l(d.ph).filter(x => ['monte', 'descend', 'question', 'tourne'].includes(x.f)).slice(0, 40).map(x => ({ s: x.s, f: x.f })) };
   }
+  // Objectif, mission, tâche, sous-tâche : même forme à chaque étage. Un élément est fait quand tout ce qu'il contient est fait.
+  function noeudPropre(d, etage) {
+    const t = estObjet(d) ? texte(d.t, 160).trim() : ''; if (!t) return null; const e = etage < 3 ? (Array.isArray(d.e) ? d.e : []).slice(0, 40).map(x => noeudPropre(x, etage + 1)).filter(Boolean) : [];
+    return { id: /^[a-z0-9]{1,40}$/.test(d.id) ? d.id : nouvelId('n'), t, date: estJour(d.date) ? d.date : '', r: d.r !== false, cours: [...new Set((Array.isArray(d.cours) ? d.cours : []).filter(x => /^[a-z0-9]{1,12}$/.test(x)))].slice(0, 10), fait: e.length ? e.every(x => x.fait) : !!d.fait, e };
+  }
   function propre(id, d) {
     if (!estObjet(d) || !/^[a-z0-9-]{1,60}$/.test(id) || id === '__proto__') return null;
     const maj = entier(d.maj, 0, 9e15, 0);
@@ -62,6 +67,7 @@ const Donnees = (() => {
     if (id === 'techniques') { const ex = {}; if (estObjet(d.ex)) for (const [k, v] of Object.entries(d.ex)) if (/^[a-z0-9]{2,20}$/.test(k) && estObjet(v)) ex[k] = { n: entier(v.n, 0, 6, 0), fois: entier(v.fois, 0, 1e5, 0), revoir: estJour(v.revoir) ? v.revoir : '', c: /^chant-[a-z0-9]{1,40}$/.test(v.c) ? v.c : '', s: texte(v.s, 400) }; return { maj, ex }; }
     if (id === 'objectifs') { const ex = {}; if (estObjet(d.ex)) for (const [k, v] of Object.entries(d.ex)) if (/^[a-z0-9-]{1,30}$/.test(k) && estObjet(v)) ex[k] = { n: entier(v.n, 0, 1000, 0), ...(/^[01]{1,10}$/.test(v.d) ? { d: v.d } : {}) }; return { maj, ex }; }
     if (id === 'acquis') { const liste = {}; if (estObjet(d.liste)) for (const [k, v] of Object.entries(d.liste)) if (/^[a-z0-9-]{1,30}$/.test(k) && v) liste[k] = true; return { maj, liste }; }
+    if (id.startsWith('objectif-')) { const n = noeudPropre(d, 0); return n && { maj, cree: estJour(d.cree) ? d.cree : jour(), ...n, id }; }
     if (id.startsWith('video-')) {
       const titre = texte(d.titre, 120).trim(), sec = x => Number.isFinite(x) ? Math.min(36000, Math.max(0, Math.round(x * 10) / 10)) : 0, durs = l => { const r = (Array.isArray(l) ? l : []).filter(x => estObjet(x) && sec(x.b) > sec(x.a)).slice(0, 12).map(x => ({ a: sec(x.a), b: sec(x.b), fois: entier(x.fois, 0, 1e5, 0) })); return r.length ? { dur: r } : {}; };
       const fiche = (Array.isArray(d.fiche) ? d.fiche : []).filter(estObjet).slice(0, 60).map(p => ({ n: texte(p.n, 60), p: texte(p.p, 1500), l: (Array.isArray(p.l) ? p.l : []).filter(x => estObjet(x) && /^[^<>&"[\]]{1,14}$/.test(x.s)).slice(0, 60).map(x => ({ s: x.s, d: !!x.d })) })); if (!titre) return null;
@@ -105,6 +111,7 @@ const Donnees = (() => {
   const chants = () => Object.entries(docs).filter(([k, v]) => k.startsWith('chant-') && !v.supprime).map(([id, v]) => ({ id, ...v })).sort((a, b) => a.titre.localeCompare(b.titre, 'fr'));
   const techniques = () => docs.techniques?.ex || {}, noterTechnique = (k, v) => ecrire('techniques', { ex: { ...techniques(), [k]: v } });
   const videos = () => Object.entries(docs).filter(([k, v]) => k.startsWith('video-') && !v.supprime).map(([id, v]) => ({ id, ...v })).sort((a, b) => a.titre.localeCompare(b.titre, 'fr'));
+  const mesObjectifs = () => Object.entries(docs).filter(([k, v]) => k.startsWith('objectif-') && !v.supprime).map(([, v]) => v);
   const rythmes = () => Object.entries(docs).filter(([k, v]) => k.startsWith('rythme-') && !v.supprime).map(([id, v]) => ({ id, ...v }));
   const nouvelId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   const acquis = () => docs.acquis?.liste || {};
@@ -157,7 +164,7 @@ const Donnees = (() => {
     let n = 0; for (const [k, v] of Object.entries(j.docs)) if (fusionner(k, v)) { n++; envoyer(k); }
     garder(); return n;
   }
-  return { TYPES, STATUTS, INTERVALLES, ACTIVITES, activites, minutesDu, cours, jour, plus, ecart, dateDe, lien, propre, charger, relier, ecrire, reglages, chants, videos, techniques, noterTechnique, rythmes, nouvelId, acquis, cocher, reviser, aRevoir, exos, noterExo, noterPartie, culte, gestes, noterGeste, essais, noterEssai, auJournal, noter, totalMinutes, exporter, importer,
+  return { TYPES, STATUTS, INTERVALLES, ACTIVITES, activites, minutesDu, cours, jour, plus, ecart, dateDe, lien, propre, charger, relier, ecrire, reglages, chants, videos, techniques, noterTechnique, mesObjectifs, rythmes, nouvelId, acquis, cocher, reviser, aRevoir, exos, noterExo, noterPartie, culte, gestes, noterGeste, essais, noterEssai, auJournal, noter, totalMinutes, exporter, importer,
     lire: id => docs[id], supprimer: id => ecrire(id, { supprime: true }), get etat() { return etat; }, suivre: f => { abonne = f; } };
 })();
 if (typeof module !== 'undefined') module.exports = Donnees;

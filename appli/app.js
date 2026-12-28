@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s), D = Donnees, M = Musique;
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const VUES = ['jour', 'chants', 'cercle', 'metronome', 'parcours'];
-const E = { vue: 'jour', filtre: 'tous', cherche: '', ouvert: null, demi: 0, instr: 'Ut', chrono: null, annuler: null, but: null, sem: null, page: '' };
+const E = { vue: 'jour', filtre: 'tous', cherche: '', ouvert: null, demi: 0, instr: 'Ut', chrono: null, annuler: null, but: null, objectif: null, sem: null, page: '' };
 // Série de questions lancée depuis un objectif : notes à lire ou oreille.
 const Q = { type: '', i: 0, sur: 10, bons: 0, q: null, rep: null, touches: [] };
 const C = { boucle: true, onglet: 'accords', ton: 0, base: 0, prog: 0, sept: false, pos: 0, i: 0, change: '0', son: true, jeu: 'tenu', actif: false, gamme: 'pentaM', doigts: 'notes', g4: false, ga: '', gk: 0, gi: {}, n: -1, ecoute: null, bon: 0, total: 0 };
@@ -161,7 +161,7 @@ function vueCours() {
     const i = L.indexOf(x), fams = x.livre.id === 'cycle' && x.ch ? Cahier.F.filter(f => f.ch === x.ch) : [], lu = ac['lu-' + x.id];
     return `<button class="b c" style="margin-top:14px" data-a="coursliste">Tous les cours</button><article class="carte cours" style="margin-top:12px"><p class="petit doux">${h(x.livre.t)}${x.p ? `, page ${x.p}` : ''}</p><div class="l e" style="flex-wrap:nowrap;margin:4px 0 12px"><h2 style="margin:0;font-size:26px">${h(x.t)}</h2>${bVoix('cours-' + x.id, x.t)}</div>${Explications.COURS[x.id] ? `<div class="carte" style="background:#8FD3FF;margin-bottom:12px"><h3>Comme à 10 ans</h3><p>${h(Explications.COURS[x.id])}</p></div>` : ''}<div data-texte="cours-${x.id}">${riche(x.x)}</div>
     <label class="choix" style="margin-top:14px"><input type="checkbox" data-c="acquis" data-v="lu-${x.id}" id="lu-${x.id}"${lu ? ' checked' : ''}>J'ai lu et compris</label>
-    </article>${exercicesCours(x.id)}${fams.length ? `<div class="carte" style="margin-top:10px"><h3>Questions du cahier sur ce cours</h3><div class="l" style="margin-top:10px">${fams.map(f => `<button class="b c" data-a="coursexo" data-v="${f.id}">${h(f.t)}</button>`).join('')}</div></div>` : ''}
+    </article>${Buts.pourCours(x.id)}${exercicesCours(x.id)}${fams.length ? `<div class="carte" style="margin-top:10px"><h3>Questions du cahier sur ce cours</h3><div class="l" style="margin-top:10px">${fams.map(f => `<button class="b c" data-a="coursexo" data-v="${f.id}">${h(f.t)}</button>`).join('')}</div></div>` : ''}
     <div class="l e" style="margin-top:12px">${i ? `<button class="b c" data-a="lecon" data-v="${L[i - 1].id}">Précédent</button>` : '<span></span>'}${i < L.length - 1 ? `<button class="b" data-a="lecon" data-v="${L[i + 1].id}">Suivant : ${h(L[i + 1].t)}</button>` : ''}</div>`;
   }
   const n = L.filter(y => ac['lu-' + y.id]).length, suite = L.find(y => !ac['lu-' + y.id]);
@@ -857,8 +857,9 @@ function lancerBut() {
 }
 
 function vueParcours() {
-  if (E.but) return vueBut(); const r = D.reglages();
+  if (E.but) return vueBut(); const objectif = E.objectif && Buts.vue(); if (objectif) return objectif; const r = D.reglages();
   return `<h1>3 ans pour<br>servir <span class="main" style="color:var(--violet)">au culte</span></h1>
+  <div id="mes-objectifs">${Buts.zone()}</div><h2>Ma semaine</h2>
   ${r.semestre === 0 ? `<div class="carte" style="margin-top:18px"><p class="petit doux">Semestre 1</p><div class="nombre">Semaine ${r.semaine + 1} <span style="font-size:20px;font-weight:650">sur 26</span></div><p style="margin:12px 0 4px"><b>Théorie</b> ${h(Programme.semaines[r.semaine][0])}</p><p><b>Pratique</b> ${h(Programme.semaines[r.semaine][1])}</p><div class="l" style="margin-top:14px"><button class="b" data-a="semaine" data-v="1">${r.semaine === 25 ? 'Examen réussi' : 'Semaine finie'}</button>${r.semaine ? '<button class="b c" style="border:2px solid" data-a="semaine" data-v="-1">Revenir</button>' : ''}</div><p class="aide doux">Prends plus de 7 jours si besoin. Le rythme, c'est toi.</p></div>` : `<div class="carte" style="margin-top:18px"><div class="nombre">Semestre ${r.semestre + 1}</div><p style="margin-top:8px">${h(Programme.semestres[r.semestre].t)}</p><div class="l" style="margin-top:14px">${r.semestre < 5 ? '<button class="b" data-a="semestre" data-v="1">Semestre réussi</button>' : ''}<button class="b c" style="border:2px solid" data-a="semestre" data-v="-1">Revenir</button></div></div>`}
   ${vueSemestres()}
   <p style="margin-top:14px">Tous les accords de l'appli tiennent sur un clavier de 61 touches. Tu pourras donc jouer sur celui de ton église.</p>
@@ -881,11 +882,11 @@ function dessiner(haut) {
 // Écrans du cercle qui ont leur propre adresse : cours, accords, ton.
 const sousCercle = () => ({ cours: () => '/cours' + (CO.lecon ? '/' + CO.lecon + (CO.exo ? '/' + CO.exo.id : '') : ''), dico: () => '/dico' + (X.page === 'accueil' ? '' : '/' + X.page), ton: () => '/ton' + (T.mode ? '/' + T.mode : '') })[C.onglet]?.() || '';
 // Adresse de l'écran : le bouton Retour du téléphone revient à l'écran d'avant.
-const adresse = () => '#' + E.vue + (E.vue === 'jour' ? E.page && '/' + E.page : E.vue === 'parcours' ? E.but ? '/' + E.but : '' : E.vue === 'cercle' ? sousCercle() : E.vue !== 'chants' || W.sous === 'liste' ? '' : '/' + W.sous + (W.sous === 'video' ? '/' + E.ouvert + Films.suite() : ['atelier', 'guide', 'idees', 'passages', 'ecoute', 'films'].includes(W.sous) ? '/' + E.ouvert + (W.sous === 'idees' ? Trucs.suite() : W.sous === 'passages' ? Morceau.suite() : '') : ''));
+const adresse = () => '#' + E.vue + (E.vue === 'jour' ? E.page && '/' + E.page : E.vue === 'parcours' ? E.but || E.objectif ? '/' + (E.but || E.objectif) : '' : E.vue === 'cercle' ? sousCercle() : E.vue !== 'chants' || W.sous === 'liste' ? '' : '/' + W.sous + (W.sous === 'video' ? '/' + E.ouvert + Films.suite() : ['atelier', 'guide', 'idees', 'passages', 'ecoute', 'films'].includes(W.sous) ? '/' + E.ouvert + (W.sous === 'idees' ? Trucs.suite() : W.sous === 'passages' ? Morceau.suite() : '') : ''));
 function lireAdresse() {
   const [v, s, id, exo] = location.hash.slice(1).split('/'); if (!VUES.includes(v)) return false;
   if (W.sous === 'guide' && s !== 'guide') quitterGuide();
-  E.vue = v; if (v === 'jour') { E.page = ['seance', 'difficiles', 'jouer', 'mots'].includes(s) ? s : ''; return true; } if (v === 'parcours') { E.but = O.lire(s) ? s : null; Q.type = ''; X.file = null; if (K.mode === 'exo') K.mode = 'accueil'; return true; } if (v === 'cercle') {
+  E.vue = v; if (v === 'jour') { E.page = ['seance', 'difficiles', 'jouer', 'mots'].includes(s) ? s : ''; return true; } if (v === 'parcours') { E.but = O.lire(s) ? s : null; E.objectif = s?.startsWith('objectif-') && D.lire(s) ? s : null; Q.type = ''; X.file = null; if (K.mode === 'exo') K.mode = 'accueil'; return true; } if (v === 'cercle') {
     if (Metro.etat.joue && C.actif) Metro.arreter(); X.file = null; if (K.mode === 'exo') K.mode = 'accueil';
     if (s === 'cours') { C.onglet = 'cours'; CO.lecon = id || null; CO.exo = null; if (id && SUITES_COURS[id]?.includes(exo)) { CO.exo = { id: exo, vue: 'cercle' }; Object.assign(C, { prog: prog(exo), sept: !!M.PROGRESSIONS[prog(exo)].sept, i: 0, gi: {} }); } }
     else if (s === 'dico') { C.onglet = 'dico'; X.page = ['fiche', 'galerie'].includes(id) ? id : 'accueil'; X.app = null; }
@@ -922,16 +923,18 @@ const Trucs = EcransIdees({ D, M, E, W, h, $, seg, jauge, options, dessiner: x =
 // Le chant avec ses idées, place par place : voir ecrans-morceau.js.
 const Morceau = EcransMorceau({ point: (v, n) => Aide.point(v, n), D, E, W, h, $, seg, dessiner: x => dessiner(x), dire: t => dire(t), eveil, quand: j => quand(j), chant: Chant.outils, versListe: () => vueChants(), idees: () => Trucs, silence: () => { finLecture(); if (LU.cle) Voix.arreter(); if (Metro.etat.joue) Metro.arreter(); } });
 
+// Objectifs, missions et tâches de l'élève : voir ecrans-objectifs.js.
+const Buts = EcransObjectifs({ D, E, h, $, jauge, dessiner: () => dessiner(), dire: (t, f) => dire(t, f), ouvrirBoite: x => ouvrirBoite(x), aller: v => aller(v) });
 // Vidéos découpées en parties : voir ecrans-video.js.
 // Accueil, recherche et explications : voir ecrans-aide.js.
-const Aide = EcransAide({ D, E, W, h, $, avecVoix, dessiner: x => dessiner(x), ouvrirBoite: x => ouvrirBoite(x), aller: v => aller(v), films: () => Films, onglet: v => ACTIONS.onglet(v), lecon: v => ACTIONS.lecon(v) });
+const Aide = EcransAide({ D, E, W, h, $, avecVoix, dessiner: x => dessiner(x), ouvrirBoite: x => ouvrirBoite(x), aller: v => aller(v), films: () => Films, objectifs: () => Buts, onglet: v => ACTIONS.onglet(v), lecon: v => ACTIONS.lecon(v) });
 const Films = EcransVideo({ D, M, E, W, h, $, seg, jauge, options, dessiner: x => dessiner(x), dire: (t, f) => dire(t, f), aller: v => aller(v), ouvrirBoite: x => ouvrirBoite(x), eveil, quand: j => quand(j), liste: () => vueChants(), tete: c => teteChant(c, 'films'), ecouter: () => ACTIONS.ecouvrir(), silence: () => { finLecture(); if (LU.cle) Voix.arreter(); Chant.stop(); if (Metro.etat.joue) Metro.arreter(); } });
 
 // Chants ajoutés depuis un PDF : voir ecrans-pdf.js.
 const Pdf = EcransPdf({ D, h, $, options, dire: t => dire(t), dessiner: () => dessiner(), ouvrirBoite: x => ouvrirBoite(x), tons: TONS_LISTE, degre: (s, t, m) => t ? Chant.petitDegre(M.degreDe(Idees.propre(s), t, m)) : '', ouvrir: id => ACTIONS.ouvrir(id) });
 
 const ACTIONS = {
-  ...Aide.actions,
+  ...Aide.actions, ...Buts.actions,
   ...Pdf.actions,
   ...Films.actions,
   ...Trucs.actions,
@@ -940,7 +943,7 @@ const ACTIONS = {
   dire: v => { if (LU.cle === v) return Voix.arreter(); finLecture(); Chant.stop(); if (Metro.etat.joue && !W.marche) Metro.arreter(); LU.cle = v; LU.i = -1; const z = zoneLue(); if (!z) { LU.cle = null; return; } Voix.etat.vitesse = D.reglages().allure; Voix.lire(couperZone(z).map(p => p.t)); },
   vfin: () => Voix.arreter(), vpause: () => Voix.pause(), vpas: v => Voix.aller(+v), vdebit: v => { D.ecrire('reglages', { ...D.reglages(), allure: +v }); Voix.vitesse(+v); },
   xchapitre: v => { const l = toutesLecons().some(x => x.id === v); if (l) { CO.lecon = v; ACTIONS.xouvrir(SUITES_COURS[v][0]); } else allerCercle({ onglet: 'accords', prog: prog(SUITES_COURS[v][0]) }); },
-  but: v => { finLecture(); if (Metro.etat.joue) Metro.arreter(); if (W.sous === 'guide') quitterGuide(); X.file = null; if (K.mode === 'exo') K.mode = 'accueil'; Q.type = ''; E.but = v; E.sem = +v[1]; aller('parcours'); },
+  but: v => { finLecture(); if (Metro.etat.joue) Metro.arreter(); if (W.sous === 'guide') quitterGuide(); X.file = null; if (K.mode === 'exo') K.mode = 'accueil'; Q.type = ''; E.objectif = null; E.but = v; E.sem = +v[1]; aller('parcours'); },
   butfin: () => { const id = E.but; quitterBut(); dessiner(true); $('#b-' + id)?.scrollIntoView({ block: 'center' }); }, butlancer: () => lancerBut(), butchants: () => { W.sous = 'liste'; aller('chants'); },
   ogeste: v => { [W.geste, W.main] = v.split('-'); W.sous = 'gestes'; reprendreGeste(); aller('chants'); },
   ogamme: v => { const [ton, gamme] = v.split(' '); allerCercle({ onglet: 'gammes', ton: +ton, gamme }); },
@@ -952,7 +955,7 @@ const ACTIONS = {
   qnote: v => { if (Q.rep !== null) return; const q = Q.q, juste = v === q.t, n = D.essais()[q.cle]?.n || 0; if (juste) D.noterEssai(q.cle, { n: n + 1 }); Metro.audio(); Metro.note(q.midi, 0, 1.6, .26); repondreQuestion(v, juste); },
   qrep: v => { if (Q.rep !== null || !Q.ecoute) return; const q = Q.q, juste = v === String(q.rep), cle = 'oreille-' + q.jeu; D.noterEssai(cle, O.suiteRep(D.essais()[cle], juste)); repondreQuestion(v, juste); },
   qtouche: v => { if (Q.rep !== null) return; const q = Q.q; Metro.audio(); Metro.note(+v, 0, 1, .26); Q.touches.push(+v); if (Q.touches.length < q.melodie.length) return dessiner(); const juste = Q.touches.every((m, i) => m === q.melodie[i]); if (juste) D.noterEssai('oreille-melodie', { n: Math.max(D.essais()['oreille-melodie']?.n || 0, q.melodie.length) }); repondreQuestion('fini', juste); },
-  vue: v => { quitterBut(); if (v === 'jour') { E.page = ''; Aide.oublier(); } if (v === 'chants' && E.vue === v && W.sous !== 'guide') W.sous = 'liste'; aller(v); }, stop: () => Metro.arreter(), fermer: () => $('#boite').close(),
+  vue: v => { quitterBut(); E.objectif = null; if (v === 'jour') { E.page = ''; Aide.oublier(); } if (v === 'chants' && E.vue === v && W.sous !== 'guide') W.sous = 'liste'; aller(v); }, stop: () => Metro.arreter(), fermer: () => $('#boite').close(),
   aller: v => { const b = blocsSeance().find(x => x.id === v); if (!b?.vue) return ACTIONS.chrono(v); quitterBut(); if (v === 'theorie') { C.onglet = toutesLecons().some(x => !D.acquis()['lu-' + x.id]) ? 'cours' : 'cahier'; K.mode = 'accueil'; CO.lecon = null; } else if (v === 'oreille') C.onglet = 'oreille'; else if (v === 'style') C.onglet = 'gammes'; else if (W.sous !== 'guide') W.sous = 'liste'; aller(b.vue); },
   chrono: v => { if (E.chrono?.id === v) E.chrono = null; else { Metro.audio(); E.chrono = { id: v, fin: Date.now() + minutes(blocsSeance().find(x => x.id === v)) * 6e4 }; } dessiner(); },
   filtre: v => { E.filtre = v; dessiner(); }, nouveau: () => formChant(), coller: boiteColler, ouvrir: v => { E.demi = 0; E.instr = 'Ut'; boiteChant(v); }, modifier: () => formChant(E.ouvert),
@@ -1054,7 +1057,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('svg [role=button]')) { e.preventDefault(); ACTIONS[e.target.dataset.a](e.target.dataset.v); } });
 document.addEventListener('input', e => {
-  const t = e.target; if (Chant.saisie(t) || Aide.saisie(t)) return;
+  const t = e.target; if (Chant.saisie(t) || Aide.saisie(t) || Buts.saisie(t)) return;
   if (t.id === 'cherche') { E.cherche = t.value; $('#liste').innerHTML = listeChants(); }
   else if (t.id === 'm-bpm') { reglerMetro({ bpm: +t.value }, false); majBpm(); }
   else if (t.type === 'range' && t.dataset.m) { reglerMetro({ [t.dataset.m]: +t.value }, false); $('#v-' + t.dataset.m).textContent = t.value; }
@@ -1062,7 +1065,7 @@ document.addEventListener('input', e => {
   else if (t.closest('#fchant') && !t.closest('#fchant').dataset.v) try { localStorage.setItem('touche-brouillon', JSON.stringify(lireForm())); } catch { /* brouillon non gardé */ }
 });
 document.addEventListener('change', e => {
-  const t = e.target, v = t.dataset.v; if (Aide.change(t) || Chant.change(t) || Pdf.change(t) || Films.change(t) || Trucs.change(t)) return;
+  const t = e.target, v = t.dataset.v; if (Aide.change(t) || Buts.change(t) || Chant.change(t) || Pdf.change(t) || Films.change(t) || Trucs.change(t)) return;
   if (t.dataset.c === 'bloc') { D.noter(v, minutes(blocsSeance().find(b => b.id === v)), t.checked); if (E.chrono?.id === v) E.chrono = null; dessiner(); }
   else if (t.dataset.c === 'su') { const c = D.lire(v); marquer(v, t.checked ? 'Su' : 'En cours', c); dessiner(); if (t.checked) dire('Su. ' + quand(D.lire(v).revoir)); }
   else if (t.dataset.c === 'acquis') { D.cocher(v, t.checked); const o = [...document.querySelectorAll('details')].map(d => d.open); dessiner(); document.querySelectorAll('details').forEach((d, i) => { d.open = o[i]; }); }
@@ -1083,7 +1086,7 @@ document.addEventListener('change', e => {
 });
 const lireForm = () => ({ titre: $('#f-titre').value, lien: $('#f-lien').value, type: $('#f-type').value, ton: $('#f-ton').value, mineur: $('#f-mineur').checked, frequence: +$('#f-freq').value, notes: $('#f-notes').value });
 // À changer à chaque mise en ligne : l'élève peut vérifier qu'il a la dernière version.
-const NUMERO = '1.3, du 27 décembre 2026';
+const NUMERO = '1.4, du 28 décembre 2026';
 const DANS_CLAUDE = !!window.claude, installee = () => matchMedia('(display-mode: standalone)').matches || location.protocol === 'file:';
 const SIGNATURE = '<p class="main" style="font-size:22px;text-align:center;margin-top:34px">Créé par Daniel Noufe</p>';
 document.addEventListener('submit', e => {
@@ -1094,7 +1097,7 @@ document.addEventListener('submit', e => {
     if (!D.ecrire(id, { statut: 'À apprendre', cree: D.jour(), ...(D.lire(id) || {}), ...n })) { $('#f-err').textContent = 'Écris un titre.'; $('#f-titre').focus(); return; }
     if (!f.dataset.v) try { localStorage.removeItem('touche-brouillon'); } catch { /* rien à effacer */ }
     E.demi = 0; $('#boite').close(); dessiner(); dire('Enregistré : ' + D.lire(id).titre);
-  } else if (f.id === 'ffiche') Films.envoyerFiche(f.dataset.v); else if (f.id === 'fvideo') { Films.envoyer();
+  } else if (f.id === 'fobjectif') Buts.envoyer(); else if (f.id === 'ffiche') Films.envoyerFiche(f.dataset.v); else if (f.id === 'fvideo') { Films.envoyer();
   } else if (f.id === 'fpdf') { Pdf.enregistrer();
   } else if (f.id === 'factivite') {
     const id = f.dataset.v || D.nouvelId('act-'), ok = D.ecrire(id, { ...(D.lire(id) || {}), date: $('#a-date').value, type: $('#a-type').value, min: +$('#a-min').value || 0, chant: $('#a-chant').value, note: $('#a-note').value.trim() });
