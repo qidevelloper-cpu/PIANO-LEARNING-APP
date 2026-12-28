@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s), D = Donnees, M = Musique;
 const h = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const VUES = ['jour', 'chants', 'cercle', 'metronome', 'parcours'];
-const E = { vue: 'jour', filtre: 'tous', cherche: '', ouvert: null, demi: 0, instr: 'Ut', chrono: null, annuler: null, but: null, objectif: null, sem: null, page: '' };
+const E = { vue: 'jour', filtre: 'tous', cherche: '', ouvert: null, demi: 0, instr: 'Ut', chrono: null, annuler: null, but: null, objectif: null, doigt: 0, ecouteDoigts: false, sem: null, page: '' };
 // Série de questions lancée depuis un objectif : notes à lire ou oreille.
 const Q = { type: '', i: 0, sur: 10, bons: 0, q: null, rep: null, touches: [] };
 const C = { boucle: true, onglet: 'accords', ton: 0, base: 0, prog: 0, sept: false, pos: 0, i: 0, change: '0', son: true, jeu: 'tenu', actif: false, gamme: 'pentaM', doigts: 'notes', g4: false, ga: '', gk: 0, gi: {}, n: -1, ecoute: null, bon: 0, total: 0 };
@@ -182,7 +182,7 @@ function contenuBloc(b) {
   return b.note ? ligne(b.note) : '';
 }
 function vueJour() {
-  if (E.page !== 'seance') return Aide.vue();
+  if (E.page === 'doigts') return Main.vue(); if (E.page !== 'seance') return Aide.vue();
   const j = D.jour(), a = D.auJournal(j), d = new Date(), lundi = D.plus(j, -((d.getDay() + 6) % 7)), revoir = D.aRevoir(j), col = ['--citron', '--clair', '--violet', '--orange', '--rose'];
   const total = D.totalMinutes(), B = blocsSeance(), duree = B.reduce((s, b) => s + b.min, 0);
   return `<button class="b c" style="margin-bottom:14px" data-a="apage" data-v="">Accueil</button><h1>${duree === 60 ? 'Ton heure' : duree === 120 ? 'Tes 2 heures' : `Tes ${duree} minutes`}<br>de piano <span class="main" style="color:var(--violet)">du jour</span></h1>${carteCulte()}
@@ -877,16 +877,16 @@ function dessiner(haut) {
   document.querySelectorAll('nav button').forEach(b => b.dataset.v === E.vue ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'));
   $('#mini').hidden = !Metro.etat.joue || E.vue === 'metronome' || E.vue === 'cercle' || (E.vue === 'chants' && ['guide', 'gestes'].includes(W.sous));
   if (haut) { scrollTo(0, 0); p.focus({ preventScroll: true }); } else if (cle && f !== document.activeElement) p.querySelector(cle)?.focus({ preventScroll: true });
-  garderLecture(); Chant.apres(); Films.apres(); Trucs.apres(); Morceau.apres(); Aide.retenir(); Aide.simplifier();
+  garderLecture(); Chant.apres(); Films.apres(); Trucs.apres(); Morceau.apres(); Aide.retenir(); Aide.simplifier(); Main.apres(); Pli.montrer(); Temps.placer();
 }
 // Écrans du cercle qui ont leur propre adresse : cours, accords, ton.
 const sousCercle = () => ({ cours: () => '/cours' + (CO.lecon ? '/' + CO.lecon + (CO.exo ? '/' + CO.exo.id : '') : ''), dico: () => '/dico' + (X.page === 'accueil' ? '' : '/' + X.page), ton: () => '/ton' + (T.mode ? '/' + T.mode : '') })[C.onglet]?.() || '';
 // Adresse de l'écran : le bouton Retour du téléphone revient à l'écran d'avant.
-const adresse = () => '#' + E.vue + (E.vue === 'jour' ? E.page && '/' + E.page : E.vue === 'parcours' ? E.but || E.objectif ? '/' + (E.but || E.objectif) : '' : E.vue === 'cercle' ? sousCercle() : E.vue !== 'chants' || W.sous === 'liste' ? '' : '/' + W.sous + (W.sous === 'video' ? '/' + E.ouvert + Films.suite() : ['atelier', 'guide', 'idees', 'passages', 'ecoute', 'films'].includes(W.sous) ? '/' + E.ouvert + (W.sous === 'idees' ? Trucs.suite() : W.sous === 'passages' ? Morceau.suite() : '') : ''));
+const adresse = () => '#' + E.vue + (E.vue === 'jour' ? E.page && '/' + E.page + (E.page === 'doigts' && E.doigt ? '/' + E.doigt : '') : E.vue === 'parcours' ? E.but || E.objectif ? '/' + (E.but || E.objectif) : '' : E.vue === 'cercle' ? sousCercle() : E.vue !== 'chants' || W.sous === 'liste' ? '' : '/' + W.sous + (W.sous === 'video' ? '/' + E.ouvert + Films.suite() : ['atelier', 'guide', 'idees', 'passages', 'ecoute', 'films'].includes(W.sous) ? '/' + E.ouvert + (W.sous === 'idees' ? Trucs.suite() : W.sous === 'passages' ? Morceau.suite() : '') : ''));
 function lireAdresse() {
   const [v, s, id, exo] = location.hash.slice(1).split('/'); if (!VUES.includes(v)) return false;
   if (W.sous === 'guide' && s !== 'guide') quitterGuide();
-  E.vue = v; if (v === 'jour') { E.page = ['seance', 'difficiles', 'jouer', 'mots'].includes(s) ? s : ''; return true; } if (v === 'parcours') { E.but = O.lire(s) ? s : null; E.objectif = s?.startsWith('objectif-') && D.lire(s) ? s : null; Q.type = ''; X.file = null; if (K.mode === 'exo') K.mode = 'accueil'; return true; } if (v === 'cercle') {
+  E.vue = v; if (v === 'jour') { E.page = ['seance', 'difficiles', 'jouer', 'mots', 'doigts'].includes(s) ? s : ''; if (E.page === 'doigts') Main.lireSuite(id); return true; } if (v === 'parcours') { E.but = O.lire(s) ? s : null; E.objectif = s?.startsWith('objectif-') && D.lire(s) ? s : null; Q.type = ''; X.file = null; if (K.mode === 'exo') K.mode = 'accueil'; return true; } if (v === 'cercle') {
     if (Metro.etat.joue && C.actif) Metro.arreter(); X.file = null; if (K.mode === 'exo') K.mode = 'accueil';
     if (s === 'cours') { C.onglet = 'cours'; CO.lecon = id || null; CO.exo = null; if (id && SUITES_COURS[id]?.includes(exo)) { CO.exo = { id: exo, vue: 'cercle' }; Object.assign(C, { prog: prog(exo), sept: !!M.PROGRESSIONS[prog(exo)].sept, i: 0, gi: {} }); } }
     else if (s === 'dico') { C.onglet = 'dico'; X.page = ['fiche', 'galerie'].includes(id) ? id : 'accueil'; X.app = null; }
@@ -923,18 +923,23 @@ const Trucs = EcransIdees({ D, M, E, W, h, $, seg, jauge, options, dessiner: x =
 // Le chant avec ses idées, place par place : voir ecrans-morceau.js.
 const Morceau = EcransMorceau({ point: (v, n) => Aide.point(v, n), D, E, W, h, $, seg, dessiner: x => dessiner(x), dire: t => dire(t), eveil, quand: j => quand(j), chant: Chant.outils, versListe: () => vueChants(), idees: () => Trucs, silence: () => { finLecture(); if (LU.cle) Voix.arreter(); if (Metro.etat.joue) Metro.arreter(); } });
 
+// Exercices de doigts (ecrans-doigts.js) et barre de lecture qui se plie (barre.js).
+const Main = EcransDoigts({ D, E, h, $, jauge, avecVoix, eveil, dessiner: x => dessiner(x), dire: t => dire(t), ouvrirBoite: x => ouvrirBoite(x), silence: () => { finLecture(); Chant.stop(); if (LU.cle) Voix.arreter(); if (Metro.etat.joue) Metro.arreter(); } });
+const Pli = Barre({ $, joue: () => !!lecture || Jeu.joue });
+// Petite horloge et alarme : voir minuteur.js.
+const Temps = Minuteur({ $, ouvrirBoite: x => ouvrirBoite(x), silence: () => { finLecture(); Chant.stop(); if (LU.cle) Voix.arreter(); if (Metro.etat.joue) Metro.arreter(); } });
 // Objectifs, missions et tâches de l'élève : voir ecrans-objectifs.js.
 const Buts = EcransObjectifs({ D, E, h, $, jauge, dessiner: () => dessiner(), dire: (t, f) => dire(t, f), ouvrirBoite: x => ouvrirBoite(x), aller: v => aller(v) });
 // Vidéos découpées en parties : voir ecrans-video.js.
 // Accueil, recherche et explications : voir ecrans-aide.js.
-const Aide = EcransAide({ D, E, W, h, $, avecVoix, dessiner: x => dessiner(x), ouvrirBoite: x => ouvrirBoite(x), aller: v => aller(v), films: () => Films, objectifs: () => Buts, onglet: v => ACTIONS.onglet(v), lecon: v => ACTIONS.lecon(v) });
+const Aide = EcransAide({ D, E, W, h, $, avecVoix, dessiner: x => dessiner(x), ouvrirBoite: x => ouvrirBoite(x), aller: v => aller(v), films: () => Films, objectifs: () => Buts, doigts: () => Main, onglet: v => ACTIONS.onglet(v), lecon: v => ACTIONS.lecon(v) });
 const Films = EcransVideo({ D, M, E, W, h, $, seg, jauge, options, dessiner: x => dessiner(x), dire: (t, f) => dire(t, f), aller: v => aller(v), ouvrirBoite: x => ouvrirBoite(x), eveil, quand: j => quand(j), liste: () => vueChants(), tete: c => teteChant(c, 'films'), ecouter: () => ACTIONS.ecouvrir(), silence: () => { finLecture(); if (LU.cle) Voix.arreter(); Chant.stop(); if (Metro.etat.joue) Metro.arreter(); } });
 
 // Chants ajoutés depuis un PDF : voir ecrans-pdf.js.
 const Pdf = EcransPdf({ D, h, $, options, dire: t => dire(t), dessiner: () => dessiner(), ouvrirBoite: x => ouvrirBoite(x), tons: TONS_LISTE, degre: (s, t, m) => t ? Chant.petitDegre(M.degreDe(Idees.propre(s), t, m)) : '', ouvrir: id => ACTIONS.ouvrir(id) });
 
 const ACTIONS = {
-  ...Aide.actions, ...Buts.actions,
+  ...Aide.actions, ...Buts.actions, ...Temps.actions, ...Main.actions, ...Pli.actions,
   ...Pdf.actions,
   ...Films.actions,
   ...Trucs.actions,
@@ -1065,7 +1070,7 @@ document.addEventListener('input', e => {
   else if (t.closest('#fchant') && !t.closest('#fchant').dataset.v) try { localStorage.setItem('touche-brouillon', JSON.stringify(lireForm())); } catch { /* brouillon non gardé */ }
 });
 document.addEventListener('change', e => {
-  const t = e.target, v = t.dataset.v; if (Aide.change(t) || Buts.change(t) || Chant.change(t) || Pdf.change(t) || Films.change(t) || Trucs.change(t)) return;
+  const t = e.target, v = t.dataset.v; if (Aide.change(t) || Buts.change(t) || Main.change(t) || Chant.change(t) || Pdf.change(t) || Films.change(t) || Trucs.change(t)) return;
   if (t.dataset.c === 'bloc') { D.noter(v, minutes(blocsSeance().find(b => b.id === v)), t.checked); if (E.chrono?.id === v) E.chrono = null; dessiner(); }
   else if (t.dataset.c === 'su') { const c = D.lire(v); marquer(v, t.checked ? 'Su' : 'En cours', c); dessiner(); if (t.checked) dire('Su. ' + quand(D.lire(v).revoir)); }
   else if (t.dataset.c === 'acquis') { D.cocher(v, t.checked); const o = [...document.querySelectorAll('details')].map(d => d.open); dessiner(); document.querySelectorAll('details').forEach((d, i) => { d.open = o[i]; }); }
@@ -1086,7 +1091,7 @@ document.addEventListener('change', e => {
 });
 const lireForm = () => ({ titre: $('#f-titre').value, lien: $('#f-lien').value, type: $('#f-type').value, ton: $('#f-ton').value, mineur: $('#f-mineur').checked, frequence: +$('#f-freq').value, notes: $('#f-notes').value });
 // À changer à chaque mise en ligne : l'élève peut vérifier qu'il a la dernière version.
-const NUMERO = '1.4, du 28 décembre 2026';
+const NUMERO = '1.6, du 28 décembre 2026';
 const DANS_CLAUDE = !!window.claude, installee = () => matchMedia('(display-mode: standalone)').matches || location.protocol === 'file:';
 const SIGNATURE = '<p class="main" style="font-size:22px;text-align:center;margin-top:34px">Créé par Daniel Noufe</p>';
 document.addEventListener('submit', e => {
@@ -1123,7 +1128,7 @@ if (!DANS_CLAUDE && location.protocol.startsWith('http') && navigator.serviceWor
   navigator.serviceWorker.addEventListener('controllerchange', () => { if (deja) { MAJ.prete = true; $('#maj').hidden = false; } });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && Date.now() - MAJ.vu > 6e5) { MAJ.vu = Date.now(); MAJ.suivi?.update().catch(() => {}); } });
 }
-addEventListener('pagehide', () => { if (LU.cle) Voix.arreter(); Chant.cacher(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { Trucs.cacher(); Chant.cacher(); if (W.sous === 'passages') Jeu.arreter(); Films.cacher(); } }); $('#boite').addEventListener('close', () => Chant.stop());
+addEventListener('pagehide', () => { if (LU.cle) Voix.arreter(); Chant.cacher(); }); document.addEventListener('visibilitychange', () => { if (document.hidden) { Trucs.cacher(); Chant.cacher(); if (W.sous === 'passages') Jeu.arreter(); Films.cacher(); Main.cacher(); } }); $('#boite').addEventListener('close', () => Chant.stop());
 D.charger(); if (window.MES_DONNEES) D.importer(JSON.stringify(window.MES_DONNEES)); if (D.reglages().metro) Metro.regler(D.reglages().metro);
-lireAdresse(); dessiner(); D.relier();
+lireAdresse(); dessiner(); Temps.demarrer(); Pli.demarrer(); D.relier();
 }

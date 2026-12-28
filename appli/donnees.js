@@ -64,6 +64,7 @@ const Donnees = (() => {
     if (id === 'accjour') { const ok = l => (Array.isArray(l) ? l : []).filter(x => typeof x === 'string' && /^\d{1,2}-[a-zA-Z0-9]{1,6}$/.test(x)).slice(0, 5); return { maj, date: estJour(d.date) ? d.date : '', l: ok(d.l), fait: ok(d.fait) }; }
     if (id === 'culte') return { maj, date: estJour(d.date) ? d.date : '', ids: (Array.isArray(d.ids) ? d.ids : []).filter(x => typeof x === 'string' && /^chant-[a-z0-9]{1,40}$/.test(x)).slice(0, 30) };
     if (id === 'gestes') { const ex = {}; if (estObjet(d.ex)) for (const [k, v] of Object.entries(d.ex)) if (/^[a-z]{1,12}-[dg]$/.test(k) && estObjet(v)) ex[k] = { b: entier(v.b, 0, 200, 0), v: estJour(v.v) ? v.v : '' }; return { maj, ex }; }
+    if (id === 'doigts') { const ex = {}; if (estObjet(d.ex)) for (const [k, v] of Object.entries(d.ex)) if (/^\d{1,2}$/.test(k) && estObjet(v)) ex[k] = { e: entier(v.e, 0, 5, 0), v: [20, 30, 40, 50, 60, 72, 84, 96, 108].includes(v.v) ? v.v : 20, b: entier(v.b, 0, 2, 0), vu: estJour(v.vu) ? v.vu : '' }; return { maj, ex }; } // 0 : explication lue.
     if (id === 'techniques') { const ex = {}; if (estObjet(d.ex)) for (const [k, v] of Object.entries(d.ex)) if (/^[a-z0-9]{2,20}$/.test(k) && estObjet(v)) ex[k] = { n: entier(v.n, 0, 6, 0), fois: entier(v.fois, 0, 1e5, 0), revoir: estJour(v.revoir) ? v.revoir : '', c: /^chant-[a-z0-9]{1,40}$/.test(v.c) ? v.c : '', s: texte(v.s, 400) }; return { maj, ex }; }
     if (id === 'objectifs') { const ex = {}; if (estObjet(d.ex)) for (const [k, v] of Object.entries(d.ex)) if (/^[a-z0-9-]{1,30}$/.test(k) && estObjet(v)) ex[k] = { n: entier(v.n, 0, 1000, 0), ...(/^[01]{1,10}$/.test(v.d) ? { d: v.d } : {}) }; return { maj, ex }; }
     if (id === 'acquis') { const liste = {}; if (estObjet(d.liste)) for (const [k, v] of Object.entries(d.liste)) if (/^[a-z0-9-]{1,30}$/.test(k) && v) liste[k] = true; return { maj, liste }; }
@@ -111,6 +112,7 @@ const Donnees = (() => {
   const chants = () => Object.entries(docs).filter(([k, v]) => k.startsWith('chant-') && !v.supprime).map(([id, v]) => ({ id, ...v })).sort((a, b) => a.titre.localeCompare(b.titre, 'fr'));
   const techniques = () => docs.techniques?.ex || {}, noterTechnique = (k, v) => ecrire('techniques', { ex: { ...techniques(), [k]: v } });
   const videos = () => Object.entries(docs).filter(([k, v]) => k.startsWith('video-') && !v.supprime).map(([id, v]) => ({ id, ...v })).sort((a, b) => a.titre.localeCompare(b.titre, 'fr'));
+  const doigts = () => docs.doigts?.ex || {}, noterDoigt = (k, v) => ecrire('doigts', { ex: { ...doigts(), [k]: v } });
   const mesObjectifs = () => Object.entries(docs).filter(([k, v]) => k.startsWith('objectif-') && !v.supprime).map(([, v]) => v);
   const rythmes = () => Object.entries(docs).filter(([k, v]) => k.startsWith('rythme-') && !v.supprime).map(([id, v]) => ({ id, ...v }));
   const nouvelId = p => p + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -164,7 +166,7 @@ const Donnees = (() => {
     let n = 0; for (const [k, v] of Object.entries(j.docs)) if (fusionner(k, v)) { n++; envoyer(k); }
     garder(); return n;
   }
-  return { TYPES, STATUTS, INTERVALLES, ACTIVITES, activites, minutesDu, cours, jour, plus, ecart, dateDe, lien, propre, charger, relier, ecrire, reglages, chants, videos, techniques, noterTechnique, mesObjectifs, rythmes, nouvelId, acquis, cocher, reviser, aRevoir, exos, noterExo, noterPartie, culte, gestes, noterGeste, essais, noterEssai, auJournal, noter, totalMinutes, exporter, importer,
+  return { TYPES, STATUTS, INTERVALLES, ACTIVITES, activites, minutesDu, cours, jour, plus, ecart, dateDe, lien, propre, charger, relier, ecrire, reglages, chants, videos, techniques, noterTechnique, mesObjectifs, doigts, noterDoigt, rythmes, nouvelId, acquis, cocher, reviser, aRevoir, exos, noterExo, noterPartie, culte, gestes, noterGeste, essais, noterEssai, auJournal, noter, totalMinutes, exporter, importer,
     lire: id => docs[id], supprimer: id => ecrire(id, { supprime: true }), get etat() { return etat; }, suivre: f => { abonne = f; } };
 })();
 if (typeof module !== 'undefined') module.exports = Donnees;

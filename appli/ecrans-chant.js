@@ -196,7 +196,7 @@ const EcransChant = o => {
     else if (['lavec', 'larpege', 'lclic'].includes(t.dataset.c)) { L[t.dataset.c.slice(1)] = t.checked; dessiner(); } else return false; return true;
   }
   // Après chaque dessin : le son et le micro s'arrêtent si l'écran a changé.
-  function apres() { if (P.cle && P.ou !== lieu()) Jeu.arreter(); if (E.vue !== 'chants' || !['ecoute', 'idees'].includes(W.sous)) quitterEcoute(); if (P.k >= 0) allumer(); }
+  function apres() { if (P.cle && P.ou !== lieu()) Jeu.arreter(); if (!E.ecouteDoigts && (E.vue !== 'chants' || !['ecoute', 'idees'].includes(W.sous))) quitterEcoute(); if (P.k >= 0) allumer(); }
   const outils = { chant, passages: passagesDe, passagesDe: id => { const c = D.lire(id); return c && !c.supprime && c.notes ? passagesDe(c) : null; }, ton, tempo, touches, technique, lignes, sections, placees, gardees, nom: (c, s) => nomD(s, c), noms: (notes, a) => [...new Set(notes.map(n => nomNote(n.midi, a)))].join(', '),
     garder: (c, a, k) => D.ecrire(E.ouvert, { ...c, idees: { ...c.idees, pl: c.idees.pl.filter(x => x.s !== I.memo(a)), te: [...c.idees.te.filter(x => x.s !== I.memo(a)), ...(k ? [{ s: I.memo(a), k }] : [])] } }) };
   return { cartes, boutonsBoite, outils, petitDegre, degre, vues: { ecoute: vueEcoute }, actions, change, saisie, apres, stop: () => Jeu.arreter(), cacher: () => { Jeu.arreter(); if (Ecoute.etat.type) { quitterEcoute(); if (W.sous === 'ecoute') dessiner(); } } };
