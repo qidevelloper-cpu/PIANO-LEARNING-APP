@@ -1,6 +1,6 @@
 // Barre de lecture du bas : elle se plie toute seule quand la musique joue, ou à volonté avec sa flèche.
 const Barre = ({ $, joue }) => {
-  const ATTENTE = 4000, JOUER = '[data-a=gtout],[data-a=mjouer],[data-a=hjouer]', BOUCLE = '[data-a=xboucle],[data-a=hboucle]'; let pliee = false, seule = false, depuis = 0, jouait = false;
+  const ATTENTE = 4000, JOUER = '[data-a=gtout],[data-a=mjouer],[data-a=hjouer],[data-a=njouer]', BOUCLE = '[data-a=xboucle],[data-a=hboucle],[data-a=nboucle]'; let pliee = false, seule = false, depuis = 0, jouait = false;
   const barre = () => $('.x-lecteur') || $('#m-lecteur'), ic = d => `<svg class="i" aria-hidden="true" viewBox="0 0 22 22"><path d="${d}"/></svg>`;
   const BAS = ic('M5 8l6 6 6-6'), HAUT = ic('M5 14l6-6 6 6'), PAUSE = ic('M8 5v12M14 5v12'), LIRE = ic('M7 4l10 7-10 7z'), TOURNE = ic('M4 10a5 5 0 015-5h8M14 2l3 3-3 3M18 12a5 5 0 01-5 5H5M8 20l-3-3 3-3');
   let vu = '';

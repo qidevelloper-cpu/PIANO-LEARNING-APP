@@ -1091,7 +1091,7 @@ document.addEventListener('change', e => {
 });
 const lireForm = () => ({ titre: $('#f-titre').value, lien: $('#f-lien').value, type: $('#f-type').value, ton: $('#f-ton').value, mineur: $('#f-mineur').checked, frequence: +$('#f-freq').value, notes: $('#f-notes').value });
 // À changer à chaque mise en ligne : l'élève peut vérifier qu'il a la dernière version.
-const NUMERO = '1.6, du 28 décembre 2026';
+const NUMERO = '1.7, du 29 décembre 2026';
 const DANS_CLAUDE = !!window.claude, installee = () => matchMedia('(display-mode: standalone)').matches || location.protocol === 'file:';
 const SIGNATURE = '<p class="main" style="font-size:22px;text-align:center;margin-top:34px">Créé par Daniel Noufe</p>';
 document.addEventListener('submit', e => {

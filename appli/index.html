@@ -151,6 +151,8 @@ body[data-vue=chants] main .b.c{background:#fff}
 .h-gros{display:block;font-size:58px;font-weight:900;line-height:1}.h-gros.grand{font-size:88px;line-height:.95}body[data-vue=jour] main>.seg button[aria-pressed=true]{background:var(--citron);color:var(--noir)}body:not(.pliee):has(.x-lecteur) #bulle{bottom:225px}.pliee #bulle{bottom:146px}.h-tete{flex-wrap:nowrap;gap:6px}.h-tete .b{padding:0 15px;flex:none}@media(max-width:359px){.h-pas{gap:3px}.h-pas button{letter-spacing:-1px;padding:0}}.h-deux{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:8px;text-align:center}.h-deux>div{border-radius:18px;padding:9px;color:var(--noir)}.h-ex{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 14px}.h-n{width:44px;height:44px;border-radius:14px;background:var(--noir);color:var(--citron);display:grid;place-items:center;font-size:20px;font-weight:900}
 .h-marche{display:flex;align-items:center;gap:10px;margin-top:8px;font-weight:650}.h-marche b{border-radius:12px;padding:8px 13px;font-size:18px}.h-esc{display:flex;align-items:flex-end;gap:3px}.h-esc span{flex:1;min-width:0;border-radius:9px 9px 3px 3px;background:#E3E0E9;font-weight:850;font-size:14px;display:flex;align-items:flex-end;justify-content:center;padding-bottom:5px;letter-spacing:-.5px}.h-esc .ok{background:var(--citron)}.h-esc .ici{background:var(--noir);color:var(--citron)}
 .plier{position:absolute;top:-41px;right:14px;width:46px;height:46px;border-radius:50%;background:#fff;color:var(--noir);border:3px solid var(--noir);padding:0;display:grid;place-items:center}.pliee .x-lecteur,.pliee #m-lecteur{display:none}#mini-barre{position:fixed;right:10px;bottom:calc(74px + env(safe-area-inset-bottom));z-index:6;display:flex;gap:5px;background:var(--noir);border:2px solid #fff;border-radius:32px;padding:5px}#mini-barre[hidden]{display:none}#mini-barre button{width:46px;height:46px;border-radius:50%;padding:0;background:#3A3740;color:#fff;font-weight:900;font-size:16px;display:grid;place-items:center}#mini-barre .p{background:var(--citron);color:var(--noir)}#mini-barre .o{background:#fff;color:var(--noir)}#mini-barre [aria-pressed=true]{color:var(--citron)}
+.n-puces{display:flex;flex-wrap:wrap;gap:5px;margin-top:9px}.n-puces>*{border-radius:11px;min-width:44px;min-height:44px;padding:0 9px;display:grid;place-items:center;font-weight:850;font-size:15px;background:#fff;color:var(--noir);border:2.5px solid var(--noir)}.n-puces .q{border-style:dashed}.n-puces .on{background:var(--noir);color:var(--citron)}.n-type{flex:none;border-radius:11px;padding:5px 11px;background:var(--noir);color:#fff;font-size:14px;font-weight:750}.n-acc{background:#fff}
+.n-gammes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;margin-top:10px}.n-gammes button{min-height:60px;border-radius:15px;background:#fff;color:var(--noir);border:3px solid transparent;font-size:18px;padding:2px;display:grid;place-items:center;align-content:center}.n-gammes small{display:block;font-size:14px;font-weight:650}.n-gammes .su{background:var(--citron);border-color:var(--noir)}.n-gammes [aria-pressed=true]{background:var(--noir);color:var(--citron)}
 </style>
 </head>
 <body data-vue="jour">
@@ -179,6 +181,7 @@ body[data-vue=chants] main .b.c{background:#fff}
 <script src="methode.js"></script>
 <script src="objectifs.js"></script>
 <script src="mes-donnees.js"></script>
+<script src="touches.js"></script>
 <script src="donnees.js"></script>
 <script src="idees.js"></script>
 <script src="ecoute.js"></script>
@@ -200,6 +203,7 @@ body[data-vue=chants] main .b.c{background:#fff}
 <script src="faire-pdf.js"></script>
 <script src="ecrans-fiche.js"></script>
 <script src="video.js"></script>
+<script src="ecrans-touches.js"></script>
 <script src="ecrans-video.js"></script>
 <script src="app.js"></script>
 </body>

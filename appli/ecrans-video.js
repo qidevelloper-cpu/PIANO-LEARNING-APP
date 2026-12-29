@@ -8,6 +8,8 @@ const EcransVideo = o => {
 
   const Fiche = EcransFiche({ ...o, film, ecrire, maj: () => maj(), entendre: () => entendre(), avance: () => avance(), couleur: i => couleur(i), fermer: () => fermer() });
 
+  const Notes = EcransTouches({ ...o, film, partie: () => partie(), ecrirePartie: x => ecrire({ parties: film().parties.map((p, i) => i === S.i ? { ...p, ...x } : p) }), maj: () => maj(), lecteur: () => S.lecteur, capter: (p, avancer) => capter(p, avancer), annulerCapture: () => { if (S.capte) S.capte.fin(null); }, extrait: (t, d) => { S.saut = performance.now() + 1e6; S.lecteur.aller(t); S.lecteur.jouer(); clearTimeout(S.court); S.court = setTimeout(() => { S.lecteur?.pause(); S.saut = 0; }, d * 1000 + 400); } });
+
   /* Vidéos du téléphone : le fichier reste sur l'appareil, dans la base du navigateur. */
   const base = (mode, f) => new Promise((ok, non) => { const r = indexedDB.open('piano-videos', 1); r.onupgradeneeded = () => r.result.createObjectStore('films'); r.onerror = () => non(r.error); r.onsuccess = () => { const t = r.result.transaction('films', mode), q = f(t.objectStore('films')); t.oncomplete = () => { r.result.close(); ok(q.result); }; t.onerror = t.onabort = () => { r.result.close(); non(t.error); }; }; });
   const seance = new Map(); // Fichiers trop gros pour être gardés : ils servent jusqu'à la fermeture.
@@ -33,7 +35,7 @@ const EcransVideo = o => {
     const L = { temps: () => v.currentTime, duree: () => Number.isFinite(v.duration) ? v.duration : 0, titre: () => '', aller: t => { v.currentTime = t; }, jouer: () => v.play().catch(() => etat(false)), pause: () => v.pause(), vitesse: x => { v.playbackRate = x; }, fermer: () => { v.onerror = v.onpause = null; v.pause(); v.removeAttribute('src'); v.load(); URL.revokeObjectURL(url); } };
     v.onloadedmetadata = () => pret(L); zone.replaceChildren(v); return L;
   }
-  function fermer() { finirMicro(true); clearInterval(S.h); S.lecteur?.fermer(); Object.assign(S, { lecteur: null, joue: false, ou: '' }); S.jeton = {}; eveil(false); }
+  function fermer() { Notes.quitter(); finirMicro(true); clearInterval(S.h); S.lecteur?.fermer(); Object.assign(S, { lecteur: null, joue: false, ou: '' }); S.jeton = {}; eveil(false); }
   async function monter() {
     const zone = $('#v-ecran'), v = film(); fermer(); if (!zone || !v) return; const moi = S.jeton; S.erreur = ''; S.perdue = false; S.ou = E.ouvert; zone.innerHTML = '<p role="status">La vidéo arrive…</p>';
     const pret = L => { if (S.jeton !== moi) return L.fermer(); S.lecteur = L; L.vitesse(S.vitesse); if (S.mode === 'travail') L.aller(bornes()?.a || 0); connaitre(); maj(); };
@@ -41,14 +43,14 @@ const EcransVideo = o => {
     try { const L = await (v.yt ? youtube(zone, v.yt, pret) : locale(zone, E.ouvert, pret)); if (L && S.jeton !== moi) L.fermer(); } catch { if (S.jeton === moi) echec('La vidéo demande internet. Vérifie ta connexion, puis réessaie.'); }
   }
   function echec(t, perdue = false) { clearInterval(S.h); S.erreur = t; S.perdue = perdue; const z = $('#v-ecran'); if (z) z.innerHTML = `<div role="alert"><p>${h(t)}</p><button class="b v" data-a="${perdue ? 'vretrouver' : 'vreessayer'}">${perdue ? 'Choisir la vidéo' : 'Réessayer'}</button></div>`; maj(); }
-  function etat(j) { if (S.joue === j) return; if (j) silence(); S.joue = j; eveil(j); maj(); }
+  function etat(j) { if (S.joue === j) return; if (j) { Notes.stop(); silence(); } S.joue = j; eveil(j); maj(); }
   // La durée et le titre ne sont connus qu'une fois la vidéo chargée.
   function connaitre() {
     const v = film(), d = Math.floor(S.lecteur.duree() * 10) / 10; if (!v || !d || Math.abs(d - v.duree) < 1 && v.parties.length) return false; const t = S.lecteur.titre();
     ecrire({ duree: d, titre: v.titre === 'Ma vidéo' && t ? t.slice(0, 120) : v.titre, parties: v.parties.length ? V.bornes(v.parties.map(p => p.a), d, v.parties, v.parties) : V.egales(d, S.pas) }); return true;
   }
   function suivre() {
-    const L = S.lecteur; if (!L) return; if (S.ecoute) return suivreMicro(L); if (connaitre()) return maj(); const t = L.temps(), x = $('#v-temps'); if (x) x.textContent = V.horloge(t); if (S.mode !== 'travail') return;
+    const L = S.lecteur; if (!L) return; if (S.capte) return S.capte.suivre(L); if (S.ecoute) return suivreMicro(L); if (connaitre()) return maj(); const t = L.temps(), x = $('#v-temps'); if (x) x.textContent = V.horloge(t); if (S.mode !== 'travail') return;
     const p = bornes(); if (!p) return; const b = $('#v-av'); if (b) b.style.width = Math.max(0, Math.min(100, 100 * (t - p.a) / (p.b - p.a))) + '%';
     if (!S.joue || S.saut > performance.now()) return;
     if (t >= p.b - .05) { S.saut = performance.now() + 700; if (++S.tours >= TOURS) { S.fini = true; L.pause(); if (S.dur >= 0) changerDur(S.dur, x => ({ ...x, fois: x.fois + TOURS })); } L.aller(p.a); maj(); } else if (t < p.a - 1) { S.saut = performance.now() + 700; L.aller(p.a); }
@@ -73,6 +75,15 @@ const EcransVideo = o => {
   function suivreMicro(L) { if (!S.ecoute.micro) return; const t = L.temps(), d = film()?.duree || 1; montrer(t / d); if (t >= d - 1 || !Ecoute.etat.actif) finirMicro(); }
   // Fin de l'écoute au micro. Les instants manqués reprennent l'instant d'avant.
   function finirMicro(annuler = false) { const e = S.ecoute; if (!e?.micro) return; S.ecoute = null; Ecoute.arreter(); S.lecteur?.pause(); S.lecteur?.vitesse(S.vitesse); const l = e.l; let x = l.find(Boolean); for (let i = 0; i < l.length; i++) x = l[i] ??= x; const assez = l.length * Analyse.PAS > 20; if (!annuler && !assez) dire('C’est trop court. Écoute au moins 20 secondes.'); e.ok(annuler || !assez ? null : Analyse.accorder(l)); }
+  /* Le son d'une partie, pour chercher les touches. Rend { son, debut } ou null. avancer(part) rend false si l'élève arrête. */
+  async function capter(p, avancer) {
+    const v = film(), a = Math.max(0, p.a - .3), b = p.b + .3; if (!v.yt) { const f = await fichierDe(E.ouvert); if (!f) { dire('Cette vidéo n’est plus sur ce téléphone.'); return null; } const s = await enMono(await f.arrayBuffer()), de = Math.round(a * Touches.FREQ); return { son: s.slice(de, Math.round(b * Touches.FREQ)), debut: a }; }
+    const L = S.lecteur; if (!L) { dire('Attends que la vidéo soit prête.'); return null; } silence(); if (!await Ecoute.micro()) { dire(Ecoute.etat.erreur || 'Le micro ne marche pas.'); return null; }
+    if (avancer(0) === false) { Ecoute.arreter(); return null; } let arret = null, debut = 0; const mauvais = performance.now() + 20000; L.vitesse(1); L.aller(p.a); L.jouer();
+    const oui = await new Promise(ok => { S.capte = { fin: ok, suivre: () => { const t = L.temps(); if (!arret) { if (S.joue && Math.abs(t - p.a) < 1.2) { arret = Ecoute.enregistrer(); debut = t; } else if (performance.now() > mauvais) ok(false); return; } if (!Ecoute.etat.actif) return ok(false); if (t >= p.b || t < debut - 1 || t >= film().duree - .15) return ok(true); if (avancer((t - debut) / (p.b - debut)) === false) ok(null); } }; });
+    S.capte = null; L.pause(); L.vitesse(S.vitesse); const son = arret && await arret(); Ecoute.arreter(); if (oui === false) dire('La vidéo ou le micro s’est arrêté. Réessaie.'); return oui && son ? { son: await enMono(await son.arrayBuffer()), debut } : null;
+  }
+  async function enMono(donnees) { const b = await new OfflineAudioContext(1, 1, Touches.FREQ).decodeAudioData(donnees), s = b.getChannelData(0).slice(), n = b.numberOfChannels; for (let k = 1; k < n; k++) { const y = b.getChannelData(k); for (let i = 0; i < s.length; i++) s[i] += y[i]; } let m = 0; for (const x of s) m = Math.max(m, Math.abs(x)); if (m > .001) for (let i = 0; i < s.length; i++) s[i] *= .7 / m; return s; }
   async function couperAuto() {
     const id = E.ouvert; S.occupe = true; maj(); const l = await entendre(); S.occupe = false; if (E.ouvert !== id || W.sous !== 'video') return; if (!l) return maj(); const p = Analyse.parties(l, film().duree); if (p.length < 2) { maj(); return dire('Je n’entends pas de changement net. Essaie « Moi-même ».'); }
     changerParties(V.bornes(p.map(x => x.a), film().duree, [], film().parties)); S.comme = p.map(x => x.comme); maj();
@@ -125,7 +136,8 @@ const EcransVideo = o => {
   function vueTravailPartie(v) {
     const q = v.parties[S.i], n = v.parties.length, p = bornes(), durs = q.dur || [];
     const cote = (k, nom) => `<div class="v-regle"><p>${nom}<br><b>${V.horloge(q[k])}</b></p><button data-a="vregler" data-v="${k}-" aria-label="${nom} ${S.saute} s plus tôt">−</button><button data-a="vregler" data-v="${k}+" aria-label="${nom} ${S.saute} s plus tard">+</button></div>`;
-    return `${barre(v.parties, S.i)}<div class="l e" style="margin-top:12px;gap:8px;flex-wrap:nowrap"><b>${V.horloge(p.a)}</b><div class="jg" style="--j:var(--noir)"><i id="v-av" style="width:0;transition:none"></i></div><b>${V.horloge(p.b)}</b></div>
+    if (Notes.ouvert()) return `${barre(v.parties, S.i)}<div style="margin-top:12px">${Notes.onglets()}</div>${Notes.vue()}`;
+    return `${barre(v.parties, S.i)}<div style="margin-top:12px">${Notes.onglets()}</div><div class="l e" style="margin-top:12px;gap:8px;flex-wrap:nowrap"><b>${V.horloge(p.a)}</b><div class="jg" style="--j:var(--noir)"><i id="v-av" style="width:0;transition:none"></i></div><b>${V.horloge(p.b)}</b></div>
     <button class="b large" data-a="vjouer"${S.lecteur ? '' : ' disabled'}>${S.joue ? 'Pause' : S.fini ? 'Encore 5 fois' : S.dur >= 0 ? 'Jouer le passage difficile' : 'Jouer en boucle'}</button>${S.dur >= 0 ? '<button class="b c large" data-a="vdur" data-v="-1">Revenir à toute la partie</button>' : ''}<p role="status" style="font-weight:700;margin-top:10px">${S.fini ? 'Vu 5 fois. À toi, au piano.' : `La partie recommence toute seule : ${Math.min(TOURS, S.tours + 1)} fois sur ${TOURS}`}</p>
     <button class="b large" style="background:var(--rose);color:var(--noir);border:3px solid var(--noir)" data-a="vdurici"${S.lecteur ? '' : ' disabled'}><span>★ C’est difficile ici, à <span id="v-temps">${V.horloge(S.lecteur?.temps() ?? p.a)}</span></span></button>
     ${durs.length ? `<p style="font-weight:800;margin-top:14px">Mes passages difficiles ici</p>${durs.map((x, k) => `<div class="v-dur${k === S.dur ? ' on' : ''}"><button data-a="vdur" data-v="${k}" aria-pressed="${k === S.dur}"><b aria-hidden="true">★</b><span><b>Passage difficile ${k + 1}</b><small>${V.horloge(x.a)} à ${V.horloge(x.b)}, ${x.fois ? `joué ${x.fois} fois` : 'nouveau'}</small></span><span class="v-joue" aria-hidden="true">▶</span></button>${k === S.dur ? [['a', 'Début'], ['b', 'Fin']].map(([c, nom]) => `<div class="v-regle"><p>${nom}<br><b>${x[c].toFixed(0) >= 60 ? V.horloge(x[c]) : x[c].toFixed(1).replace('.', ',') + ' s'}</b></p><button data-a="vdurregler" data-v="${c}-" aria-label="${nom} 1 s plus tôt">−</button><button data-a="vdurregler" data-v="${c}+" aria-label="${nom} 1 s plus tard">+</button></div>`).join('') + '<button class="b c" style="margin-top:8px" data-a="vduroter">C’est appris, retirer</button>' : ''}</div>`).join('')}` : ''}
@@ -157,9 +169,9 @@ const EcransVideo = o => {
   }
   function changerParties(l) { const avant = film().parties, id = E.ouvert; S.comme = []; ecrire({ parties: V.ranger(l, avant.flatMap(p => p.dur || [])) }); maj(); dire(`${l.length} partie${l.length > 1 ? 's' : ''}`, () => { D.ecrire(id, { ...D.lire(id), parties: avant }); maj(); }); }
   const changerDur = (k, f) => ecrire({ parties: film().parties.map((p, i) => { if (i !== S.i) return p; const { dur, ...q } = p, l = dur.map((x, j) => j === k ? f(x) : x).filter(Boolean); return l.length ? { ...q, dur: l } : q; }) });
-  const mode = (m, i = S.i) => { S.dur = -1; const garde = S.lecteur && S.mode !== 'parties' && m === S.mode; Object.assign(S, { mode: m, i, tours: 0, fini: false }); if (garde) { S.lecteur.pause(); S.lecteur.aller(bornes()?.a || 0); maj(); scrollTo(0, 0); } else { fermer(); dessiner(true); } };
+  const mode = (m, i = S.i) => { S.dur = -1; Notes.quitter(); const garde = S.lecteur && S.mode !== 'parties' && m === S.mode; Object.assign(S, { mode: m, i, tours: 0, fini: false }); if (garde) { S.lecteur.pause(); S.lecteur.aller(bornes()?.a || 0); maj(); scrollTo(0, 0); } else { fermer(); dessiner(true); } };
   const actions = {
-    ...Fiche.actions,
+    ...Fiche.actions, ...Notes.actions,
     vajout: boiteAjout, vfichier: () => choisirFichier(async f => { const id = creer({ titre: f.name.replace(/\.\w{2,4}$/, '').replace(/[_-]+/g, ' ').trim().slice(0, 120) || 'Ma vidéo', yt: '', chant: S.pour }); await enregistrer(id, f); ouvrir(id); }), vretrouver: () => choisirFichier(async f => { await enregistrer(E.ouvert, f); monter(); }), vreessayer: () => monter(),
     vouvrir: v => ouvrir(v), vduchant: v => parLien(D.lire(v).lien, { id: v, ...D.lire(v) }), vliste: () => { W.sous = 'liste'; dessiner(true); }, vparties: () => { if (!film().parties.length) { W.sous = 'liste'; return dessiner(true); } mode('parties'); }, vcouper: () => mode('couper'), // v : numéro de la partie, suivi de « @ » et de la vidéo quand on vient d'un chant.
     vtravail: v => { const [i, id] = v.split('@'); if (id) { fermer(); E.ouvert = id; W.sous = 'video'; S.mode = 'parties'; } mode('travail', +i); }, vchant: v => { fermer(); E.ouvert = v; W.sous = 'films'; dessiner(true); },
@@ -180,11 +192,11 @@ const EcransVideo = o => {
     vecoute: v => { fermer(); E.ouvert = v; o.ecouter(); }
   };
   function change(t) {
-    if (Fiche.change(t)) return true; if (t.id === 'v-lier') { if (t.value) D.ecrire(t.value, { ...D.lire(t.value), chant: E.ouvert }); dessiner(); } else if (t.id === 'v-titre') { if (t.value.trim()) ecrire({ titre: t.value.trim() }); maj(); } else if (t.id === 'v-chant') { ecrire({ chant: t.value }); maj(); } else if (t.id === 'v-pas') S.pas = +t.value; else if (t.dataset.c === 'vnom') { const i = +t.dataset.v; if (t.value.trim()) ecrire({ parties: film().parties.map((p, k) => k === i ? { ...p, n: t.value.trim() } : p) }); } else return false; return true;
+    if (Fiche.change(t) || Notes.change(t)) return true; if (t.id === 'v-lier') { if (t.value) D.ecrire(t.value, { ...D.lire(t.value), chant: E.ouvert }); dessiner(); } else if (t.id === 'v-titre') { if (t.value.trim()) ecrire({ titre: t.value.trim() }); maj(); } else if (t.id === 'v-chant') { ecrire({ chant: t.value }); maj(); } else if (t.id === 'v-pas') S.pas = +t.value; else if (t.dataset.c === 'vnom') { const i = +t.dataset.v; if (t.value.trim()) ecrire({ parties: film().parties.map((p, k) => k === i ? { ...p, n: t.value.trim() } : p) }); } else return false; return true;
   }
   // Suite de l'adresse : le bouton Retour du téléphone revient aux parties.
   const suite = () => S.mode === 'parties' ? '' : ['couper', 'fiche'].includes(S.mode) ? '/' + S.mode : '/' + (S.i + 1);
   function lireSuite(x) { S.dur = -1; S.mode = ['couper', 'fiche'].includes(x) ? x : /^\d{1,2}$/.test(x || '') ? 'travail' : 'parties'; if (S.mode === 'travail') S.i = Math.max(0, +x - 1); Object.assign(S, { tours: 0, fini: false }); }
   return { vue, vueDuChant, envoyerFiche: Fiche.envoyer, partieOuverte: () => S.mode === 'travail' ? partie()?.n || '' : '',
-    difficiles: () => D.videos().flatMap(v => v.parties.flatMap((p, i) => (p.dur || []).map((x, k) => ({ t: p.n, d: `${v.titre}, ${V.horloge(x.a)} à ${V.horloge(x.b)}`, a: 'vdifficile', v: `${i}.${k}@${v.id}` })))), du: id => D.videos().filter(v => v.chant === id), liste, actions, change, apres, suite, lireSuite, parLien, estVideo: s => !!V.idYoutube(s || ''), envoyer: () => { const c = S.pour && D.lire(S.pour); if (!parLien($('#v-lien').value, c && !c.supprime ? { id: S.pour, titre: 'Ma vidéo' } : null)) { $('#v-err').textContent = 'Ce n’est pas un lien de vidéo YouTube.'; $('#v-lien').focus(); } }, cacher: () => { if (S.joue) S.lecteur?.pause(); } };
+    difficiles: () => D.videos().flatMap(v => v.parties.flatMap((p, i) => (p.dur || []).map((x, k) => ({ t: p.n, d: `${v.titre}, ${V.horloge(x.a)} à ${V.horloge(x.b)}`, a: 'vdifficile', v: `${i}.${k}@${v.id}` })))), du: id => D.videos().filter(v => v.chant === id), liste, actions, change, apres, suite, lireSuite, parLien, estVideo: s => !!V.idYoutube(s || ''), envoyer: () => { const c = S.pour && D.lire(S.pour); if (!parLien($('#v-lien').value, c && !c.supprime ? { id: S.pour, titre: 'Ma vidéo' } : null)) { $('#v-err').textContent = 'Ce n’est pas un lien de vidéo YouTube.'; $('#v-lien').focus(); } }, cacher: () => { if (S.joue) S.lecteur?.pause(); Notes.stop(); } };
 };

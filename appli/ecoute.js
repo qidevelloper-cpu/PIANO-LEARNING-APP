@@ -126,6 +126,8 @@ const Ecoute = (() => {
   function echec(t) { couper(); Object.assign(etat, { actif: false, erreur: t }); prevenir(); return false; }
   function couper() { clearInterval(boucle); boucle = null; flux?.getTracks().forEach(t => { t.onended = null; t.stop(); }); flux = null; ctx?.close().catch(() => {}); ctx = analyseur = null; if (acces) { acces.onstatechange = null; for (const e of acces.inputs.values()) e.onmidimessage = null; } touches.clear(); }
   function arreter() { brut = null; jeton++; couper(); Object.assign(etat, { type: '', actif: false, erreur: '', pianos: [] }); }
-  return { etat, TAILLE, brancherBrut: f => { brut = f; }, analyser, enCents, comparer, juge, progres, erreur, rapport, micro, midi, choisir, arreter, suivre: (r, p) => { ecouteurs.push([r, p]); } };
+  // Garde le son du micro pour chercher les notes d'une vidéo. Rend une fonction qui arrête et donne l'enregistrement.
+  function enregistrer() { brut = () => {}; const r = new MediaRecorder(flux, { audioBitsPerSecond: 128000 }), l = []; r.ondataavailable = e => l.push(e.data); r.start(); return () => new Promise(ok => { r.onstop = () => ok(new Blob(l, { type: r.mimeType })); if (r.state === 'inactive') r.onstop(); else r.stop(); }); }
+  return { etat, TAILLE, enregistrer, brancherBrut: f => { brut = f; }, analyser, enCents, comparer, juge, progres, erreur, rapport, micro, midi, choisir, arreter, suivre: (r, p) => { ecouteurs.push([r, p]); } };
 })();
 if (typeof module !== 'undefined') module.exports = Ecoute;
